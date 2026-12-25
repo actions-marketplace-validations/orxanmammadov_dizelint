@@ -1,0 +1,28 @@
+{
+  "booking": {
+    "confirmed": "{{name}}, {{şehir}} uçuşun onaylandı.",
+    "reference": "Rezervasyon kodu: {{code}}",
+    "cancel": "Rezervasyonu iptal et",
+    "checkIn": "Check-in yap"
+  },
+  "flight": {
+    "departure": "Kalkış saati {time}",
+    "gate": "Kapı",
+    "luggage": "{count, plural, other {# parça bagaj}}",
+    "duration": "%d saat",
+    "arrival": "Varış"
+  },
+  "payment": {
+    "total": "Toplam",
+    "receipt": "",
+    "retry": "Tekrar dene"
+  },
+  "profile": {
+    "signIn": "Giriş yap",
+    "signOut": "Çıkış yap",
+    "language": "Dil",
+    "email": "E-posta adresi",
+    "display": "Görünen ad",
+    "legacy": "Eski profil"
+  }
+}

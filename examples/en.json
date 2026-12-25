@@ -1,0 +1,28 @@
+{
+  "booking": {
+    "confirmed": "Your flight to {{city}} is confirmed, {{name}}.",
+    "reference": "Booking code: {{code}}",
+    "cancel": "Cancel booking",
+    "seats": "Choose your seats",
+    "checkIn": "Check in"
+  },
+  "flight": {
+    "departure": "Departs at {time}",
+    "gate": "Gate {gate}",
+    "luggage": "{count, plural, one {# bag} other {# bags}}",
+    "duration": "%d hours",
+    "arrival": "Arrival"
+  },
+  "payment": {
+    "total": "Total",
+    "receipt": "Download receipt",
+    "retry": "Try again"
+  },
+  "profile": {
+    "signIn": "Sign in",
+    "signOut": "Sign out",
+    "language": "Language",
+    "email": "Email address",
+    "display": "Display name"
+  }
+}

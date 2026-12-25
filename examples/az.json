@@ -1,0 +1,28 @@
+{
+  "booking": {
+    "confirmed": "{{name}}, {{city}} şəhərinə uçuşunuz təsdiqləndi.",
+    "reference": "Rezervasiya kodu: {{code}}",
+    "cancel": "Rezervasiyanı ləğv et",
+    "seats": "Yerlərinizi seçin",
+    "checkIn": "Qeydiyyatdan keçin"
+  },
+  "flight": {
+    "departure": "Uçuş vaxtı {time}",
+    "gate": "Çıxış {gate}",
+    "luggage": "{count, plural, other {# ədəd baqaj}}",
+    "duration": "%d saat",
+    "arrival": "Eniş"
+  },
+  "payment": {
+    "total": "Cəmi",
+    "receipt": "Qəbzi endir",
+    "retry": "Yenidən cəhd edin"
+  },
+  "profile": {
+    "signIn": "Daxil olun",
+    "signOut": "Çıxış",
+    "language": "Dil",
+    "email": "E-poçt ünvanı",
+    "display": "Görünən ad"
+  }
+}
