@@ -1,0 +1,45 @@
+{
+  "name": "dizelint",
+  "version": "0.1.0",
+  "description": "Review missing translations, placeholders and ICU selectors in JSON locale files, offline or in CI.",
+  "license": "MIT",
+  "type": "module",
+  "keywords": [
+    "i18n",
+    "l10n",
+    "translation",
+    "icu",
+    "json",
+    "lint"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "dizelint": "bin/dizelint.js"
+  },
+  "exports": "./lib/check.js",
+  "files": [
+    "bin",
+    "lib",
+    "examples",
+    "index.html",
+    "THIRD_PARTY.txt",
+    "README.tr.md"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "build": "node scripts/build.js",
+    "demo": "node bin/dizelint.js examples/en.json examples/tr.json examples/az.json",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@formatjs/icu-messageformat-parser": "3.5.23",
+    "jsonc-parser": "3.3.1"
+  },
+  "devDependencies": {
+    "@fontsource-variable/jetbrains-mono": "6.0.0",
+    "@fontsource-variable/manrope": "6.0.0",
+    "esbuild": "0.28.2"
+  }
+}

@@ -1,0 +1,81 @@
+# DizeLint
+
+[**Download the offline app**](https://github.com/orxanmammadov/dizelint/raw/refs/heads/main/index.html) · [Türkçe](README.tr.md) · [Contributing](CONTRIBUTING.md)
+
+Find broken variables and missing keys in translated JSON before a release. Review suggested edits in your browser, or check a set of catalogs in CI. Both use the same JavaScript engine.
+
+For example, translating `{{city}}` as `{{şehir}}` breaks the connection to the application. Moving a percent sign from `{percent}%` to `%{percent}` is fine. DizeLint flags the first change and accepts the second.
+
+![DizeLint comparing two flight booking messages and proposing a variable correction](preview.png)
+
+## Try it offline
+
+Download [index.html](index.html), save it locally and open it in a recent browser. The initial Turkish sample contains five intentional findings. Switch to English with **EN**. Try **Apply suggestion**, then **Undo**.
+
+Drop a reference JSON file on **Source** and another on **Translation**, or use the pencil buttons to paste text. Review each finding. **Download translation** saves the current target as a new file. **Report** exports all findings, including possible replacement strings. Check reports for private content before sharing them.
+
+Files stay in memory. The page includes its fonts and scripts, makes no network requests and has a 5 MB per-file limit. Close the tab to discard edits. The editor keeps up to twelve undo steps.
+
+## Check files in a terminal
+
+Use Node.js 20 or newer. From a checkout of this repository, run
+
+```sh
+npm ci
+npm test
+node bin/dizelint.js examples/en.json examples/az.json
+node bin/dizelint.js examples/en.json examples/tr.json --only placeholder,icu
+```
+
+The first comparison passes. The second finds two variable problems and returns exit code 1. To use the CLI from other directories, run `npm link` in your checkout or install an archive built with `npm pack`.
+
+```text
+dizelint [--syntax auto|simple|icu] [--only RULES] [--strict]
+         [--format text|json|github] [--baseline REPORT.json]
+         SOURCE.json TARGET.json [MORE.json ...]
+```
+
+| Rule | Checks |
+| --- | --- |
+| `placeholder` | Lost, added or renamed variables and changed ICU selectors |
+| `icu` | Invalid ICU syntax on either side of a compared message |
+| `missing` | Absent source keys in the translation |
+| `blank` | Empty or whitespace-only translations of nonempty messages |
+| `type` | A change of JSON type, including an object becoming an array |
+| `extra` | Target-only keys, reported as warnings |
+
+Use `--only placeholder,icu` for incomplete locales. Exit codes are **0** for a pass, **1** for findings that fail the check and **2** for bad arguments, unreadable files, duplicate keys or invalid input. Warnings fail only with `--strict`. GitHub annotations point at the target key or the nearest existing parent for a missing key. Source ICU errors point at the source.
+
+### Introduce checks to a project with existing issues
+
+Save a report once. This first command still exits with 1 when it finds errors.
+
+```sh
+dizelint en.json tr.json az.json --format json > accepted.json
+dizelint en.json tr.json az.json --baseline accepted.json --format github
+```
+
+Keep the same relative file names. Baseline matching uses the file pair, JSON Pointer, rule, types and token differences. Moving a line is harmless. A different missing variable is reported. Periodically regenerate and review the full baseline to retire fixed entries. Do not regenerate it in the same job that checks changes.
+
+### Use as a library
+
+```js
+import { check } from './lib/check.js';
+
+const result = check('{"greeting":"Hi {name}"}', '{"greeting":"Selam {ad}"}');
+console.log(result.issues[0].suggestion); // Selam {name}
+```
+
+Inputs are UTF-8 JSON objects, nested up to 100 levels. Each issue includes a typed path, a JSON Pointer and one-based line numbers. The checked count tracks source leaves, counting a type mismatch once and skipping that subtree. Extra subtrees yield one warning each.
+
+## Scope and trade-offs
+
+- **Auto** selects ICU when either side contains a typed ICU argument. Otherwise **simple** recognizes common brace forms, including `{{name}}`, `{0}` and `{name}`, and a subset of printf slots such as `%s`, `%d` and `%2$s`. It checks repeated variables and allows named arguments to move. Literal code examples may need manual review.
+- **ICU** uses FormatJS and compares argument names and types, select labels, plural offsets and exact-number branches. It allows language-specific plural categories. The comparison is across the whole message. It does not validate each branch separately, HTML tags, number styles or the placement of `#`.
+- The checker does not judge meaning, translate text or infer language-specific plural key suffixes. Check suggested replacements in the application. Only one-for-one simple token changes receive suggestions.
+
+## Build and license
+
+Run `npm run build` to regenerate the standalone page and dependency notices. This project's [CI](.github/workflows/ci.yml) checks its own English and Turkish interface catalogs.
+
+[MIT](LICENSE) · [Third-party notices and font licenses](THIRD_PARTY.txt)

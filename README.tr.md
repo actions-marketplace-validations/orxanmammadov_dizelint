@@ -1,0 +1,33 @@
+# DizeLint
+
+[İngilizce kılavuz](README.md) · [Çevrimdışı uygulamayı indir](https://github.com/orxanmammadov/dizelint/raw/refs/heads/main/index.html)
+
+DizeLint, bir uygulamanın kaynak JSON dosyasını çevirileriyle karşılaştırır. Örneğin `{{city}}` değişkeni yanlışlıkla `{{şehir}}` olarak çevrildiyse bunu gösterir. Yüzde işaretinin Türkçede sayının önüne alınmasını hata saymaz.
+
+## Kurulum gerektirmeyen deneme
+
+1. `index.html` dosyasını bilgisayarına indirip tarayıcıda aç. Örnekte bilerek bırakılmış beş bulgu var.
+2. **Öneriyi uygula** düğmesine bas. **Geri al** ile önceki hâle dönebilirsin.
+3. Kendi JSON dosyalarını **Kaynak** ve **Çeviri** alanlarına bırak. Kalem simgesiyle metni doğrudan yapıştırabilirsin.
+4. Bulguları gözden geçir. **Çeviriyi indir** değişikliklerini yeni bir dosyaya kaydeder. **Rapor** tüm bulguları JSON olarak indirir. Rapor önerilen metinleri de içerir.
+
+Dosyalar cihazında kalır. Sekmeyi kapatmadan önce değişikliklerini indir. Tarayıcı sürümü dosya başına 5 MB kabul eder. Büyük dosyalar için komut satırını kullan.
+
+## Komut satırı
+
+Node.js 20 veya daha yeni bir sürümle proje klasöründe çalıştır.
+
+```sh
+npm ci
+npm test
+node bin/dizelint.js examples/en.json examples/az.json
+node bin/dizelint.js examples/en.json examples/tr.json --only placeholder,icu
+```
+
+İlk denetim başarılı olur. İkinci denetim iki değişken sorunu bulur. Çıkış kodu 0 başarılı denetimi, 1 bulguları, 2 dosya veya kullanım hatasını gösterir. Fazladan anahtarlar yalnızca `--strict` kullanılırsa denetimi başarısız kılar.
+
+`--format github` ile GitHub Actions üzerinde satır açıklamaları oluşturabilirsin. Eski bulguları bir kez `--format json` ile kaydet. Sonraki denetimlerde `--baseline önceki.json` ile yalnızca yeni sorunları gör. Dosya yollarını değiştirme.
+
+Denetim çevirinin anlamını değerlendirmez. ICU çoğul kategorileri dillere göre değişebilir. Araç değişkenleri tüm ileti düzeyinde karşılaştırır. Her dalı ve sonucu uygulamada ayrıca dene.
+
+[MIT lisansı](LICENSE) · [Katkı rehberi](CONTRIBUTING.md)
