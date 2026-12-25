@@ -1,0 +1,125 @@
+import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { resolve, relative, isAbsolute, sep } from 'node:path';
+import { parse, TYPE } from '@formatjs/icu-messageformat-parser';
+import { check, pointer } from './lib/check.js';
+
+// Compare literal slots inside like-for-like ICU cases. Restrict matches to
+// phrases or the words immediately surrounding #. Names and units can match
+// legitimately, so copied wording is always a review hint, never a failure.
+function literals(text) {
+  const slots = new Map();
+  function walk(nodes, route) {
+    const occurrences = new Map();
+    for (const [index, node] of nodes.entries()) {
+      if (node.options) {
+        const key = JSON.stringify([node.value, node.type, node.pluralType]);
+        const occurrence = occurrences.get(key) ?? 0;
+        occurrences.set(key, occurrence + 1);
+        for (const [label, option] of Object.entries(node.options)) {
+          walk(option.value, [...route, [key, occurrence, label]]);
+        }
+      }
+      if (!route.length || node.type !== TYPE.literal) continue;
+      const words = node.value.trim().normalize('NFC').replace(/\s+/gu, ' ');
+      const letters = words.match(/\p{L}+/gu) ?? [];
+      const nearCount = nodes[index - 1]?.type === TYPE.pound || nodes[index + 1]?.type === TYPE.pound;
+      if (!letters.length || letters.join('').length < 3 || (letters.length < 2 && !nearCount)) continue;
+      slots.set(JSON.stringify([route, index]), { words, label: route.map(part => part[2]).join(' / ') });
+    }
+  }
+  walk(parse(text, { ignoreTag: true, requiresOtherClause: true }), []);
+  return slots;
+}
+
+export function copiedCases(source, target) {
+  const matches = new Set();
+  const original = literals(source);
+  for (const [id, { words, label }] of literals(target)) {
+    if (original.get(id)?.words === words) matches.add(label);
+  }
+  return [...matches];
+}
+
+export function review(source, target, { syntax = 'auto', coverage = false, copied = true } = {}) {
+  const result = check(source, target, { syntax });
+  const problems = new Set(result.issues.map(issue => issue.pointer));
+  const issues = result.issues.filter(i => coverage || !['missing', 'extra'].includes(i.code));
+  if (!copied || syntax === 'simple') return issues;
+
+  function visit(a, b, path) {
+    const location = pointer(path);
+    if (problems.has(location)) return;
+    if (typeof a === 'string' && typeof b === 'string') {
+      if (!/\{\s*[^,{}\s]+\s*,\s*(?:plural|select|selectordinal)\s*,/u.test(a)) return;
+      const labels = copiedCases(a, b);
+      if (labels.length) issues.push({ code: 'copied', severity: 'warning', pointer: location, labels });
+    } else if (a && b && typeof a === 'object' && typeof b === 'object') {
+      for (const key of Object.keys(a)) {
+        if (Object.hasOwn(b, key)) visit(a[key], b[key], [...path, key]);
+      }
+    }
+  }
+  const json = raw => JSON.parse(raw.replace(/^\uFEFF/, ''));
+  visit(json(source), json(target), []);
+  return issues;
+}
+
+export function readCatalog(root, path) {
+  if (isAbsolute(path) || !/\.json$/i.test(path)) throw new Error('Expected a relative .json path');
+  const file = realpathSync(resolve(root, path));
+  const local = relative(realpathSync(root), file);
+  if (isAbsolute(local) || local.startsWith('..' + sep) || !statSync(file).isFile()) {
+    throw new Error('Catalog must be a file inside the workspace');
+  }
+  return new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(file));
+}
+
+function escape(value) {
+  return String(value).replaceAll('%','%25').replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/gu,' ');
+}
+function flag(value, fallback) {
+  if (value === undefined) return fallback;
+  if (!['true','false'].includes(value)) throw new Error('Expected true or false');
+  return value === 'true';
+}
+
+// GitHub supplies INPUT_* variables. The same bundle can run from a shell
+// with positional file paths, for reproducing results without a runner.
+export function run(args, env) {
+  const action = !args.length;
+  const inputs = action ? [env.INPUT_SOURCE, ...(env.INPUT_TARGETS ?? '').split(/\r?\n/)] : args;
+  const [source, ...rest] = inputs.map(path => path?.trim());
+  const targets = [...new Set(rest.filter(Boolean))];
+  if (!source || !targets.length) throw new Error('Usage: node review.cjs source.json target.json [more.json ...]');
+  const root = action ? (env.GITHUB_WORKSPACE || process.cwd()) : process.cwd();
+  const options = action ? {
+    syntax: env.INPUT_SYNTAX || 'auto', copied: flag(env.INPUT_COPIED, true), coverage: flag(env.INPUT_COVERAGE, false)
+  } : {};
+  const original = readCatalog(root, source);
+  let errors = 0;
+  for (const target of targets) {
+    const findings = review(original, readCatalog(root, target), options);
+    console.log('DizeLint · ' + escape(target) + ' · ' + findings.length + ' findings');
+    for (const issue of findings) {
+      const file = issue.side === 'source' ? source : target;
+      const line = issue.side === 'source' ? issue.sourceLine : issue.line;
+      const why = issue.code === 'copied' ? 'Check for source wording in ICU ' + issue.labels.join(', ') : issue.code;
+      const message = escape(issue.pointer + ' — ' + why);
+      if (issue.severity === 'error') errors++;
+      if (action) {
+        const filename = escape(file).replaceAll(':','%3A').replaceAll(',','%2C');
+        const at = line ? ',line=' + line : '';
+        console.log('::' + issue.severity + ' file=' + filename + at + ',title=DizeLint::' + message);
+      } else console.log('  ' + issue.severity + ' ' + message);
+    }
+  }
+  return errors ? 1 : 0;
+}
+
+export function main() {
+  try { process.exitCode = run(process.argv.slice(2), process.env); }
+  catch (error) {
+    console.error('DizeLint — ' + escape(error.message));
+    process.exitCode = 2;
+  }
+}

@@ -13,6 +13,16 @@ DizeLint, bir uygulamanın kaynak JSON dosyasını çevirileriyle karşılaştı
 
 Dosyalar cihazında kalır. Sekmeyi kapatmadan önce değişikliklerini indir. Tarayıcı sürümü dosya başına 5 MB kabul eder. Büyük dosyalar için komut satırını kullan.
 
+## GitHub Actions ile çeviri kontrolü
+
+[Örnek iş akışındaki](README.md#check-a-pull-request-with-github-actions) dosya yollarını projenle eşleştir. Çevirilerin henüz eksikse varsayılan ayarlarla başlayabilirsin. Kaynak metinle aynı kalan ICU dalları uyarı olarak gösterilir. Örneğin “all 5 koltuk” ifadesinde sayı doğru görünse de “all” çevrilmemiş olabilir. Uyarıyı değerlendirmeden otomatik düzeltme yapma.
+
+Aynı denetimi bağımlılık kurmadan Node.js 20 veya üstü ile proje klasöründe çalıştırabilirsin. Dosya yolları bu klasöre göre yazılmalı.
+
+```sh
+node review.cjs examples/en.json examples/az.json
+```
+
 ## Komut satırı
 
 Node.js 20 veya daha yeni bir sürümle proje klasöründe çalıştır.

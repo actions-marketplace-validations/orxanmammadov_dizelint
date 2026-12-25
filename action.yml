@@ -1,0 +1,24 @@
+name: DizeLint locale review
+description: Check JSON translations and flag potentially untranslated ICU branches without installing project dependencies.
+branding:
+  icon: globe
+  color: purple
+inputs:
+  source:
+    description: Reference JSON path relative to the repository root
+    required: true
+  targets:
+    description: Translation JSON paths, one per line
+    required: true
+  syntax:
+    description: Message format (auto, icu, simple)
+    default: auto
+  coverage:
+    description: Fail on missing translations and warn on extra keys
+    default: 'false'
+  copied:
+    description: Warn when an ICU branch still contains source wording
+    default: 'true'
+runs:
+  using: node24
+  main: review.cjs
