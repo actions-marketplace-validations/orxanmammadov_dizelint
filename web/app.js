@@ -1,0 +1,312 @@
+import { check, rules, syntaxes } from '../lib/check.js';
+import { valueAt, edit } from '../lib/edit.js';
+import { simpleTokens } from '../lib/tokens.js';
+import { icon } from './ui.js';
+import turkish from './tr.json';
+import english from './en.json';
+const messages = [JSON.parse(turkish), JSON.parse(english)];
+import en from '../examples/en.json';
+import tr from '../examples/tr.json';
+
+const $ = id => document.getElementById(id);
+const html = (id, content) => { $(id).innerHTML = content; };
+const esc = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+let lang = 0;
+const t = key => messages[lang][key];
+const files = { source: { name: 'en.json', text: en }, target: { name: 'tr.json', text: tr } };
+const parse = text => JSON.parse(text.replace(/^\uFEFF/, ''));
+let result, data, active, filtered, sample = true, syntax = 'auto', undone = [], saved = tr, timer;
+const name = issue => issue.path.map(k => String(k).replaceAll('\\','\\\\').replaceAll('.', '\\.')).join('.') || '""';
+const from = (side, issue) => valueAt(data[side], issue.path);
+const display = value => typeof value === 'string' ? value : JSON.stringify(value);
+const sym = code => code === 'placeholder' ? 'braces' : code;
+
+function toast(message) {
+  $('toast').textContent = message;
+  clearTimeout(timer);
+  timer = setTimeout(() => { $('toast').textContent = ''; }, 3200);
+}
+
+function button(id, symbol, title) {
+  $(id).title = title;
+  $(id).setAttribute('aria-label', title);
+  html(id, icon(symbol));
+}
+
+function open(title, content) {
+  $('modalTitle').textContent = title;
+  html('body', content);
+  $('modal').showModal();
+}
+
+function download(name, content) {
+  const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+function load(side, text, filename) {
+  if (new Blob([text]).size > 5000000) throw new Error(t('limit'));
+  check(side === 'source' ? text : files.source.text, side === 'target' ? text : files.target.text, { syntax });
+  if (side === 'target') {
+    if (saved !== files.target.text && !confirm(t('discard'))) return false;
+    undone = [];
+    saved = text;
+  }
+  files[side] = { text, name: filename };
+  sample = false;
+  resetFilters();
+  render();
+  return true;
+}
+
+function rawEditor(side) {
+  const file = files[side];
+  open(t(side) + ' · ' + file.name,
+    '<textarea aria-label="JSON" id="raw" spellcheck="false"></textarea><p role="alert" id="invalid"></p>' +
+    '<div class="row"><button id="browse" class="border">' + icon('up') + t('change') + '</button>' +
+    '<div class="spacer"></div><button class="primary" id="use">' + t('load') + '</button></div>');
+  $('raw').value = file.text;
+  $('raw').focus();
+  $('raw').select();
+  $('browse').onclick = () => $(side + 'File').click();
+  $('use').onclick = () => {
+    try {
+      if (load(side, $('raw').value, side + '.json')) $('modal').close();
+    } catch (e) { $('invalid').textContent = t('validate') + ' ' + e.message; }
+  };
+}
+
+function fileBox(side) {
+  const file = files[side];
+  html(side, '<span class="file-icon">' + icon('braces', 24) + '</span>' +
+    '<div class="file-info"><div class="label">' + t(side) + '</div><strong dir="auto">' + esc(file.name) + '</strong></div>' +
+    '<button class="square" id="' + side + 'Paste"></button>' +
+    '<button class="border" id="' + side + 'Pick">' + icon('up') + t('change') + '</button>' +
+    '<input type="file" accept=".json,application/json" hidden id="' + side + 'File">');
+  button(side + 'Paste', 'edit', t('paste') + ' · ' + t(side));
+  $(side + 'Paste').onclick = () => rawEditor(side);
+  $(side + 'Pick').onclick = () => $(side + 'File').click();
+  async function upload(f) {
+    if (!f) return;
+    try {
+      if (f.size > 5000000) throw new Error(t('limit'));
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(await f.arrayBuffer());
+      if (load(side, text, f.name) && $('modal').open) $('modal').close();
+    } catch (e) {
+      const error = t('error') + ' ' + e.message;
+      if ($('modal').open && $('invalid')) $('invalid').textContent = error;
+      else toast(error);
+    }
+  }
+  $(side + 'File').onchange = event => upload(event.target.files[0]);
+  $(side).ondragover = e => { e.preventDefault(); $(side).classList.add('drop'); };
+  $(side).ondragleave = () => $(side).classList.remove('drop');
+  $(side).ondrop = e => {
+    e.preventDefault();
+    $(side).classList.remove('drop');
+    upload(e.dataTransfer.files[0]);
+  };
+}
+
+function resetFilters() {
+  $('search').value = '';
+  $('filter').value = 'all';
+  active = null;
+  $('list').scrollTop = 0;
+}
+
+function render() {
+  document.documentElement.lang = lang ? 'en' : 'tr';
+  document.title = 'DizeLint · ' + t('title');
+  for (const id of ['title', 'sample', 'heading', 'note']) $(id).textContent = t(id);
+  $('sample').hidden = !sample;
+  $('reset').hidden = sample && files.target.text === tr;
+  $('lang').innerHTML = icon('globe') + (lang ? 'TR' : 'EN');
+  $('lang').title = lang ? 'Türkçe' : 'English';
+  for (const [id, symbol] of Object.entries({ reset: 'undo', help: 'help', privacy: 'lock', report: 'csv', download: 'down' })) {
+    html(id, icon(symbol) + t(id));
+  }
+  $('licenses').textContent = 'DizeLint 0.1.0 · ' + t('licenses');
+  button('close', 'close', t('close'));
+  html('flow', icon('arrow', 20));
+  reset.setAttribute('aria-label',t('reset'));
+  reset.title=t('reset');
+  for (const side of ['source','target']) fileBox(side);
+  result = check(files.source.text, files.target.text, { syntax });
+  data = { source: parse(files.source.text), target: parse(files.target.text) };
+  const errors = result.issues.filter(i => i.severity === 'error').length;
+  const warns = result.issues.length - errors;
+  html('summary', '<span>' + result.checked + ' ' + t('keys') + '</span>' +
+    '<span class="stat err">' + errors + ' ' + (errors === 1 && lang ? 'error' : t('issues')) + '</span>' +
+    '<span class="stat warn">' + warns + ' ' + (warns === 1 && lang ? 'warning' : t('warnings')) + '</span>' +
+    '<div class="spacer"></div><button id="undo" class="quiet" ' + (undone.length ? '' : 'disabled') + '>' + icon('undo') + t('undo') + '</button>' +
+    '<label class="format"><span>' + t('format') + '</span><select id="syntax" aria-label="' + t('format') + '">' +
+    syntaxes.map(s => '<option value="' + s + '">' + (s === 'icu' ? 'ICU' : t(s)) + '</option>').join('') + '</select></label>');
+  $('syntax').value = syntax;
+  $('syntax').onchange = e => { syntax = e.target.value; resetFilters(); render(); };
+  $('undo').onclick = () => { const previous = undone.pop(); files.target.text = previous.text; active = previous.active; render(); toast(t('back')); };
+  const filter = $('filter').value;
+  const available = new Set(result.issues.map(i => i.code));
+  html('filter', ['all', ...rules.filter(r => available.has(r))].map(code =>
+    '<option value="' + code + '">' + t(code) + '</option>').join(''));
+  $('filter').setAttribute('aria-label', t('filter'));
+  $('filter').value = available.has(filter) ? filter : 'all';
+  $('search').placeholder = t('search');
+  $('search').setAttribute('aria-label', t('search'));
+  refresh();
+}
+
+function refresh() {
+  const query = $('search').value.trim().toLowerCase();
+  const by = $('filter').value;
+  filtered = result.issues.filter(issue => (by === 'all' || issue.code === by) &&
+    (!query || [name(issue), issue.pointer, display(from('source', issue)), display(from('target', issue))]
+      .some(x => x?.toLowerCase().includes(query))));
+  if (!filtered.some(i => i.pointer === active)) active = filtered[0]?.pointer;
+  $('count').textContent = filtered.length;
+  html('list', filtered.map((issue, i) =>
+    '<button class="item ' + issue.code + '" data-index="' + i + '" aria-pressed="' + (issue.pointer === active) + '">' +
+    '<span class="glyph">' + icon(sym(issue.code), 18) + '</span>' +
+    '<span class="item-name"><code>' + esc(name(issue)) + '</code><small>' + t(issue.code) + '</small></span>' +
+    icon('next', 15) + '</button>').join('') || '<p>' + (result.issues.length ? t('nothing') : t('done')) + '</p>');
+  detail();
+}
+
+function select(index) {
+  if (!filtered.length) return;
+  const pos = (index + filtered.length) % filtered.length;
+  active = filtered[pos].pointer;
+  for (const row of $('list').children) row.setAttribute('aria-pressed', row.dataset.index === String(pos) ? 'true' : 'false');
+  const row = $('list').children[pos];
+  const list = $('list');
+  if (row.offsetTop < list.scrollTop) list.scrollTop = row.offsetTop;
+  if (row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight)
+    list.scrollTop = row.offsetTop + row.offsetHeight - list.clientHeight;
+  detail();
+}
+
+function highlight(text, marked, side) {
+  if (text === undefined || !text.trim()) return '<em>' + t(text === undefined ? 'absent' : 'empty') + '</em>';
+  let output = '', start = 0;
+  const rest = [...(marked ?? [])];
+  for (const { raw, offset } of simpleTokens(text)) {
+    const index = rest.indexOf(raw);
+    const cls = index < 0 ? '' : side;
+    if (index >= 0) rest.splice(index, 1);
+    output += esc(text.slice(start, offset)) + '<mark class="' + cls + '">' + esc(raw) + '</mark>';
+    start = offset + raw.length;
+  }
+  return output + esc(text.slice(start));
+}
+
+function commit(issue, value) {
+  try {
+    const updated = edit(files.target.text, issue.path, value);
+    check(files.source.text, updated, { syntax });
+    undone.push({ text: files.target.text, active });
+    if (undone.length > 12) undone.shift();
+    files.target.text = updated;
+    active = filtered[filtered.indexOf(issue) + 1]?.pointer ?? issue.pointer;
+    render();
+    toast(t('applied'));
+  } catch (error) { toast(error.message === 'array-order' ? t('order') : error.message); }
+}
+
+function detail() {
+  const issue = filtered.find(i => i.pointer === active);
+  if (!issue) {
+    html('detail', '<div class="empty">' + icon(result.issues.length ? 'search' : 'ok', 36) + '<h2>' +
+      (result.issues.length ? t('nothing') : t('done')) + '</h2>' + (result.issues.length ? '' : t('clean')) + '</div>');
+    return;
+  }
+  const index = filtered.indexOf(issue);
+  function sentence(side) {
+    const line = side === 'source' ? issue.sourceLine : issue.targetType ? issue.line : null;
+    return '<div class="sentence"><div class="label">' + t(side) +
+      '<span>' + esc(files[side].name) + (line ? ' · ' + t('line') + ' ' + line : '') + '</span></div>' +
+      '<div class="phrase" dir="auto">' + highlight(display(from(side, issue)), side === 'source' ? issue.missing : issue.unexpected, side) + '</div></div>';
+  }
+  const suggestion = issue.suggestion !== undefined;
+  const side = issue.side ?? 'target';
+  const editable = issue.code !== 'extra' && issue.sourceType === 'string' && issue.code !== 'type' && side === 'target';
+  let message = '';
+  if (issue.code === 'placeholder' && !suggestion) {
+    if (issue.missing.length) message += t('expected') + ' <code>' + esc(issue.missing.join(', ')) + '</code> ';
+    if (issue.unexpected.length) message += t('found') + ' <code>' + esc(issue.unexpected.join(', ')) + '</code>';
+  } else if (issue.code === 'icu') message = t(side) + ' · ' + esc(issue.detail);
+  else if (issue.code === 'type') message = t('expected') + ' <code>' + issue.sourceType + '</code>';
+  html('detail', '<div class="row detail-head"><span class="pill ' + issue.code + '">' + icon(sym(issue.code), 16) + t(issue.code) + '</span>' +
+    '<div class="spacer"></div><span class="pager">' + (index + 1) + ' / ' + filtered.length + '</span>' +
+    '<button class="square" id="prev"></button><button class="square" id="next"></button></div>' +
+    '<h2 class="key">' + esc(name(issue)) + '</h2>' + sentence('source') + sentence('target') +
+    '<div id="action">' + (message ? '<div class="hint">' + message + '</div>' : '') + '</div>');
+  for (const id of ['prev','next']) {
+    button(id, id, t(id));
+    $(id).disabled = filtered.length === 1;
+    $(id).onclick = () => { select(index + (id === 'next' ? 1 : -1)); $(id).focus({ preventScroll: true }); };
+  }
+  const action = $('action');
+  function editor() {
+    action.querySelector('.proposal')?.remove();
+    action.insertAdjacentHTML('beforeend', '<label class="label" for="draft">' + t('enter') +
+      '</label><textarea id="draft" dir="auto"></textarea><div class="row"><div class="spacer"></div>' +
+      '<button class="quiet" id="cancel">' + t('cancel') + '</button><button class="primary" id="save">' + icon('ok') + t('save') + '</button></div>');
+    $('draft').value = issue.suggestion ?? from('target', issue) ?? '';
+    $('save').onclick = () => commit(issue, $('draft').value);
+    $('cancel').onclick = detail;
+    $('draft').focus();
+  }
+  if (suggestion) {
+    html('action', '<div class="proposal"><div class="label">' + icon('bolt') + t('suggestion') + '</div>' +
+      '<div class="phrase" dir="auto">' + highlight(issue.suggestion, issue.missing, 'source') + '</div>' +
+      '<div class="row"><div class="spacer"></div><button class="quiet" id="edit">' + icon('edit') + t('edit') + '</button>' +
+      '<button class="primary" id="apply">' + icon('ok') + t('apply') + '</button></div></div>');
+    $('apply').onclick = () => commit(issue, issue.suggestion);
+    $('edit').onclick = editor;
+  } else if (issue.code === 'extra') {
+    html('action', '<button class="border" id="remove">' + icon('trash') + t('remove') + '</button>');
+    $('remove').onclick = () => { if (confirm(t('confirm'))) commit(issue, undefined); };
+  } else if (editable) {
+    action.insertAdjacentHTML('beforeend', '<button class="border proposal" id="edit">' + icon('edit') + t('enter') + '</button>');
+    $('edit').onclick = editor;
+  } else {
+    action.insertAdjacentHTML('beforeend', '<button class="border" id="fix">' + icon('edit') + t('paste') + '</button>');
+    $('fix').onclick = () => rawEditor(side);
+  }
+}
+
+$('searchBox').insertAdjacentHTML('afterbegin', icon('search'));
+$('search').oninput = $('filter').onchange = () => { $('list').scrollTop = 0; refresh(); };
+$('list').onclick = e => {
+  const btn = e.target.closest('[data-index]');
+  if (btn) {
+    select(Number(btn.dataset.index));
+    if (matchMedia('(max-width: 780px)').matches) $('detail').scrollIntoView({ block: 'start' });
+  }
+};
+$('lang').onclick = () => { lang = 1 - lang; render(); };
+$('close').onclick = () => $('modal').close();
+$('help').onclick = () => open(t('help'), ['about','guide','exportHelp','limit'].map(k => '<p>' + t(k) + '</p>').join(''));
+$('licenses').onclick = () => open(t('licenses'), $('credits').innerHTML);
+$('report').onclick = () => download('dizelint-report.json', JSON.stringify([{
+  source: files.source.name, target: files.target.name, ...result
+}], null, 2));
+$('download').onclick = () => {
+  download(files.target.name.replace(/\.json$/i,'') + '.checked.json', files.target.text);
+  saved = files.target.text;
+};
+$('reset').onclick = () => {
+  if (!confirm(t('resetConfirm'))) return;
+  files.source = { name: 'en.json', text: en };
+  files.target = { name: 'tr.json', text: tr };
+  sample = true; syntax = 'auto'; undone = []; saved = tr;
+  resetFilters(); render();
+};
+window.addEventListener('beforeunload', e => {
+  if (saved !== files.target.text) { e.preventDefault(); e.returnValue = true; }
+});
+render();
