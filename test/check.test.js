@@ -1,0 +1,96 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { check, CatalogError } from '../lib/check.js';
+import { edit } from '../lib/edit.js';
+
+const json = JSON.stringify;
+const compare = (a, b, syntax) => check(json({ v: a }), json({ v: b }), { syntax }).issues;
+const file = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+
+test('distinguishes dotted, nested, slash, and tilde keys', () => {
+  const { issues } = check('{"a.b":"x","a":{"b":"x"},"~/":"x"}','{"a":{"b":"y"}}');
+  assert.deepEqual(issues.map(i => i.pointer), ['/a.b', '/~0~1']);
+});
+test('reads CRLF line numbers, BOM and missing parent', () => {
+  const { issues } = check('{\n "a": {\n "v":"abc"}}','\uFEFF{\r\n "a": {}}');
+  assert.equal(issues[0].line, 2);
+  assert.equal(issues[0].sourceLine, 3);
+});
+test('rejects duplicate keys even if escaped', () => {
+  assert.throws(() => check('{}','{"x":1,\n"\\u0078":2}'),
+    err => err instanceof CatalogError && err.line === 2 && err.side === 'target');
+});
+test('rejects nonstandard JSON and non-object roots', () => {
+  for (const bad of ['', '{"x":0,}', '{"x":1//x\n}', '[]', 'null', '{bad}']) {
+    assert.throws(() => check(bad,'{}'), CatalogError);
+  }
+});
+test('prototype names are data', () => {
+  const raw = '{"__proto__":{"constructor":"{name}"},"hasOwnProperty":"a"}';
+  assert.deepEqual(check(raw, raw).issues, []);
+  assert.equal(check(raw, '{}').issues[0].pointer, '/__proto__/constructor');
+});
+test('array indexes are numeric paths', () => {
+  assert.deepEqual(compare(['a','b'],['a'])[0].path, ['v', 1]);
+});
+test('type changes produce one actionable problem', () => {
+  assert.deepEqual(compare({ a:'a', b:'b' }, null).map(i => i.code), ['type']);
+  assert.equal(compare(['a'], { 0:'a' })[0].code, 'type');
+});
+test('reports blank translations only for nonblank originals', () => {
+  assert.equal(compare('Hello','  \t')[0].code, 'blank');
+  assert.deepEqual(compare('', ''), []);
+});
+test('double braces allow reordering and whitespace', () => {
+  assert.deepEqual(compare('{{a}} {{b}}', '{{ b }} {{a}}'), []);
+  assert.deepEqual(compare('{{a}} {{a}}', '{{a}}')[0].missing, ['{{a}}']);
+});
+test('Turkish percent position is literal', () => {
+  assert.deepEqual(compare('{percent}%', '%{percent}'), []);
+});
+test('single renamed Unicode variable has a reviewable suggestion', () => {
+  assert.equal(compare('Hi {{user.name}}','Selam {{ad.ı}}')[0].suggestion,'Selam {{user.name}}');
+  assert.equal(compare('{a} {b}', '{x} {y}')[0].suggestion, undefined);
+});
+test('raw i18next interpolation differs from escaped interpolation', () => {
+  assert.equal(compare('{{- email}}', '{{email}}')[0].code, 'placeholder');
+});
+test('printf positions, escaped percents and type order', () => {
+  assert.deepEqual(compare('%s %d %%', '%2$d %1$s'), []);
+  assert.equal(compare('%s %d', '%d %s')[0].code, 'placeholder');
+});
+test('allows local plural categories without losing nested arguments', () => {
+  const msg = '{n, plural, one {{user} has one} other {{user} has #}}';
+  assert.deepEqual(compare(msg, '{n, plural, other {{user} için #}}'), []);
+  assert.deepEqual(compare(msg, '{n, plural, other {#}}')[0].missing, ['{user}']);
+});
+test('reports dropped ICU selects, exact cases and offsets', () => {
+  assert.equal(compare('{on, select, true {Yes} other {No}}', 'Evet')[0].code, 'placeholder');
+  assert.deepEqual(compare('{n, plural, offset:1 =0 {none} other {#}}', '{n, plural, other {#}}')[0].missing.length, 2);
+});
+test('flags bad ICU on the correct side', () => {
+  const bad = '{n, plural, one {one}}';
+  assert.equal(compare(bad,'x')[0].side,'source');
+  assert.equal(compare('x',bad)[0].side,'target');
+  assert.equal(compare('ok','{', 'icu')[0].code,'icu');
+});
+test('preserves numeric lexemes, BOM and spacing when replacing strings', () => {
+  const text = '\uFEFF{"id":9007199254740993, "k":"aaa"}\r\n';
+  assert.equal(edit(text, ['k'], 'bbb'), text.replace('aaa','bbb'));
+});
+test('can patch a new nested key and remove extras', () => {
+  const text = edit('{"old": "test"}', ['a.b', 'k'], 'x');
+  assert.deepEqual(JSON.parse(edit(text, ['old'], undefined)), { 'a.b': { k:'x' } });
+});
+test('prevents sparse array edits', () => {
+  assert.throws(() => edit('{}', ['group',1], 'two'), /array-order/);
+  assert.deepEqual(JSON.parse(edit('{"group":["one"]}', ['group',1], 'two')), { group:['one','two'] });
+});
+test('UI locales stay in sync', () => {
+  assert.deepEqual(check(file('web/en.json'),file('web/tr.json')).issues, []);
+});
+test('demo covers both failing and passing catalogs', () => {
+  assert.equal(check(file('examples/en.json'),file('examples/tr.json')).issues.length,5);
+  assert.equal(check(file('examples/en.json'),file('examples/az.json')).issues.length,0);
+});
