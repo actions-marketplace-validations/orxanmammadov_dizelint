@@ -488,188 +488,188 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 `.indexOf(e.charAt(n))!==-1}var te;(function(e){e.DEFAULT={allowTrailingComma:!1}})(te||(te={}));function ne(e,n=[],i=te.DEFAULT){let t={type:"array",offset:-1,length:-1,children:[],parent:void 0};function r(l){t.type==="property"&&(t.length=l-t.offset,t=t.parent)}function s(l){return t.children.push(l),l}Ie(e,{onObjectBegin:l=>{t=s({type:"object",offset:l,length:-1,parent:t,children:[]})},onObjectProperty:(l,a,h)=>{t=s({type:"property",offset:a,length:-1,parent:t,children:[]}),t.children.push({type:"string",value:l,offset:a,length:h,parent:t})},onObjectEnd:(l,a)=>{r(l+a),t.length=l+a-t.offset,t=t.parent,r(l+a)},onArrayBegin:(l,a)=>{t=s({type:"array",offset:l,length:-1,parent:t,children:[]})},onArrayEnd:(l,a)=>{t.length=l+a-t.offset,t=t.parent,r(l+a)},onLiteralValue:(l,a,h)=>{s({type:wt(l),offset:a,length:h,parent:t,value:l}),r(a+h)},onSeparator:(l,a,h)=>{t.type==="property"&&(l===":"?t.colonOffset=a:l===","&&r(a))},onError:(l,a,h)=>{n.push({error:l,offset:a,length:h})}},i);let o=t.children[0];return o&&delete o.parent,o}function ie(e,n){if(!e)return;let i=e;for(let t of n)if(typeof t=="string"){if(i.type!=="object"||!Array.isArray(i.children))return;let r=!1;for(let s of i.children)if(Array.isArray(s.children)&&s.children[0].value===t&&s.children.length===2){i=s.children[1],r=!0;break}if(!r)return}else{let r=t;if(i.type!=="array"||r<0||!Array.isArray(i.children)||r>=i.children.length)return;i=i.children[r]}return i}function Ie(e,n,i=te.DEFAULT){let t=Q(e,!1),r=[],s=0;function c(T){return T?()=>s===0&&T(t.getTokenOffset(),t.getTokenLength(),t.getTokenStartLine(),t.getTokenStartCharacter()):()=>!0}function o(T){return T?L=>s===0&&T(L,t.getTokenOffset(),t.getTokenLength(),t.getTokenStartLine(),t.getTokenStartCharacter()):()=>!0}function l(T){return T?L=>s===0&&T(L,t.getTokenOffset(),t.getTokenLength(),t.getTokenStartLine(),t.getTokenStartCharacter(),()=>r.slice()):()=>!0}function a(T){return T?()=>{s>0?s++:T(t.getTokenOffset(),t.getTokenLength(),t.getTokenStartLine(),t.getTokenStartCharacter(),()=>r.slice())===!1&&(s=1)}:()=>!0}function h(T){return T?()=>{s>0&&s--,s===0&&T(t.getTokenOffset(),t.getTokenLength(),t.getTokenStartLine(),t.getTokenStartCharacter())}:()=>!0}let u=a(n.onObjectBegin),m=l(n.onObjectProperty),y=h(n.onObjectEnd),B=a(n.onArrayBegin),H=h(n.onArrayEnd),v=l(n.onLiteralValue),M=o(n.onSeparator),V=c(n.onComment),d=o(n.onError),w=i&&i.disallowComments,k=i&&i.allowTrailingComma;function b(){for(;;){let T=t.scan();switch(t.getTokenError()){case 4:p(14);break;case 5:p(15);break;case 3:p(13);break;case 1:w||p(11);break;case 2:p(12);break;case 6:p(16);break}switch(T){case 12:case 13:w?p(10):V();break;case 16:p(1);break;case 15:case 14:break;default:return T}}}function p(T,L=[],Oe=[]){if(d(T),L.length+Oe.length>0){let ee=t.getToken();for(;ee!==17;){if(L.indexOf(ee)!==-1){b();break}else if(Oe.indexOf(ee)!==-1)break;ee=b()}}}function R(T){let L=t.getTokenValue();return T?v(L):(m(L),r.push(L)),b(),!0}function fe(){switch(t.getToken()){case 11:let T=t.getTokenValue(),L=Number(T);isNaN(L)&&(p(2),L=0),v(L);break;case 7:v(null);break;case 8:v(!0);break;case 9:v(!1);break;default:return!1}return b(),!0}function pe(){return t.getToken()!==10?(p(3,[],[2,5]),!1):(R(!1),t.getToken()===6?(M(":"),b(),ge()||p(4,[],[2,5])):p(5,[],[2,5]),r.pop(),!0)}function yt(){u(),b();let T=!1;for(;t.getToken()!==2&&t.getToken()!==17;){if(t.getToken()===5){if(T||p(4,[],[]),M(","),b(),t.getToken()===2&&k)break}else T&&p(6,[],[]);pe()||p(4,[],[2,5]),T=!0}return y(),t.getToken()!==2?p(7,[2],[]):b(),!0}function kt(){B(),b();let T=!0,L=!1;for(;t.getToken()!==4&&t.getToken()!==17;){if(t.getToken()===5){if(L||p(4,[],[]),M(","),b(),t.getToken()===4&&k)break}else L&&p(6,[],[]);T?(r.push(0),T=!1):r[r.length-1]++,ge()||p(4,[],[4,5]),L=!0}return H(),T||r.pop(),t.getToken()!==4?p(8,[4],[]):b(),!0}function ge(){switch(t.getToken()){case 3:return kt();case 1:return yt();case 10:return R(!0);default:return fe()}}return b(),t.getToken()===17?i.allowEmptyContent?!0:(p(4,[],[]),!1):ge()?(t.getToken()!==17&&p(9,[],[]),!0):(p(4,[],[]),!1)}function wt(e){switch(typeof e){case"boolean":return"boolean";case"number":return"number";case"string":return"string";case"object":{if(e){if(Array.isArray(e))return"array"}else return"null";return"object"}default:return"null"}}function Pe(e,n,i,t){let r=n.slice(),c=ne(e,[]),o,l;for(;r.length>0&&(l=r.pop(),o=ie(c,r),o===void 0&&i!==void 0);)typeof l=="string"?i={[l]:i}:i=[i];if(o)if(o.type==="object"&&typeof l=="string"&&Array.isArray(o.children)){let a=ie(o,[l]);if(a!==void 0)if(i===void 0){if(!a.parent)throw new Error("Malformed AST");let h=o.children.indexOf(a.parent),u,m=a.parent.offset+a.parent.length;if(h>0){let y=o.children[h-1];u=y.offset+y.length}else u=o.offset+1,o.children.length>1&&(m=o.children[1].offset);return F(e,{offset:u,length:m-u,content:""},t)}else return F(e,{offset:a.offset,length:a.length,content:JSON.stringify(i)},t);else{if(i===void 0)return[];let h=`${JSON.stringify(l)}: ${JSON.stringify(i)}`,u=t.getInsertionIndex?t.getInsertionIndex(o.children.map(y=>y.children[0].value)):o.children.length,m;if(u>0){let y=o.children[u-1];m={offset:y.offset+y.length,length:0,content:","+h}}else o.children.length===0?m={offset:o.offset+1,length:0,content:h}:m={offset:o.offset+1,length:0,content:h+","};return F(e,m,t)}}else if(o.type==="array"&&typeof l=="number"&&Array.isArray(o.children)){let a=l;if(a===-1){let h=`${JSON.stringify(i)}`,u;if(o.children.length===0)u={offset:o.offset+1,length:0,content:h};else{let m=o.children[o.children.length-1];u={offset:m.offset+m.length,length:0,content:","+h}}return F(e,u,t)}else if(i===void 0&&o.children.length>=0){let h=l,u=o.children[h],m;if(o.children.length===1)m={offset:o.offset+1,length:o.length-2,content:""};else if(o.children.length-1===h){let y=o.children[h-1],B=y.offset+y.length,H=o.offset+o.length;m={offset:B,length:H-2-B,content:""}}else m={offset:u.offset,length:o.children[h+1].offset-u.offset,content:""};return F(e,m,t)}else if(i!==void 0){let h,u=`${JSON.stringify(i)}`;if(!t.isArrayInsertion&&o.children.length>l){let m=o.children[l];h={offset:m.offset,length:m.length,content:u}}else if(o.children.length===0||l===0)h={offset:o.offset+1,length:0,content:o.children.length===0?u:u+","};else{let m=l>o.children.length?o.children.length:l,y=o.children[m-1];h={offset:y.offset+y.length,length:0,content:","+u}}return F(e,h,t)}else throw new Error(`Can not ${i===void 0?"remove":t.isArrayInsertion?"insert":"modify"} Array index ${a} as length is not sufficient`)}else throw new Error(`Can not add ${typeof l!="number"?"index":"property"} to parent of type ${o.type}`);else{if(i===void 0)throw new Error("Can not delete in empty document");return F(e,{offset:c?c.offset:0,length:c?c.length:0,content:JSON.stringify(i)},t)}}function F(e,n,i){if(!i.formattingOptions)return[n];let t=re(e,n),r=n.offset,s=n.offset+n.content.length;if(n.length===0||n.content.length===0){for(;r>0&&!Y(t,r-1);)r--;for(;s<t.length&&!Y(t,s);)s++}let c=be(t,{offset:r,length:s-r},{...i.formattingOptions,keepLines:!1});for(let l=c.length-1;l>=0;l--){let a=c[l];t=re(t,a),r=Math.min(r,a.offset),s=Math.max(s,a.offset+a.length),s+=a.content.length-a.length}let o=e.length-(t.length-s)-r;return[{offset:r,length:o,content:t.substring(r,s)}]}function re(e,n){return e.substring(0,n.offset)+n.content+e.substring(n.offset+n.length)}var Me;(function(e){e[e.None=0]="None",e[e.UnexpectedEndOfComment=1]="UnexpectedEndOfComment",e[e.UnexpectedEndOfString=2]="UnexpectedEndOfString",e[e.UnexpectedEndOfNumber=3]="UnexpectedEndOfNumber",e[e.InvalidUnicode=4]="InvalidUnicode",e[e.InvalidEscapeCharacter=5]="InvalidEscapeCharacter",e[e.InvalidCharacter=6]="InvalidCharacter"})(Me||(Me={}));var Re;(function(e){e[e.OpenBraceToken=1]="OpenBraceToken",e[e.CloseBraceToken=2]="CloseBraceToken",e[e.OpenBracketToken=3]="OpenBracketToken",e[e.CloseBracketToken=4]="CloseBracketToken",e[e.CommaToken=5]="CommaToken",e[e.ColonToken=6]="ColonToken",e[e.NullKeyword=7]="NullKeyword",e[e.TrueKeyword=8]="TrueKeyword",e[e.FalseKeyword=9]="FalseKeyword",e[e.StringLiteral=10]="StringLiteral",e[e.NumericLiteral=11]="NumericLiteral",e[e.LineCommentTrivia=12]="LineCommentTrivia",e[e.BlockCommentTrivia=13]="BlockCommentTrivia",e[e.LineBreakTrivia=14]="LineBreakTrivia",e[e.Trivia=15]="Trivia",e[e.Unknown=16]="Unknown",e[e.EOF=17]="EOF"})(Re||(Re={}));var De=ne;var xe;(function(e){e[e.InvalidSymbol=1]="InvalidSymbol",e[e.InvalidNumberFormat=2]="InvalidNumberFormat",e[e.PropertyNameExpected=3]="PropertyNameExpected",e[e.ValueExpected=4]="ValueExpected",e[e.ColonExpected=5]="ColonExpected",e[e.CommaExpected=6]="CommaExpected",e[e.CloseBraceExpected=7]="CloseBraceExpected",e[e.CloseBracketExpected=8]="CloseBracketExpected",e[e.EndOfFileExpected=9]="EndOfFileExpected",e[e.InvalidCommentToken=10]="InvalidCommentToken",e[e.UnexpectedEndOfComment=11]="UnexpectedEndOfComment",e[e.UnexpectedEndOfString=12]="UnexpectedEndOfString",e[e.UnexpectedEndOfNumber=13]="UnexpectedEndOfNumber",e[e.InvalidUnicode=14]="InvalidUnicode",e[e.InvalidEscapeCharacter=15]="InvalidEscapeCharacter",e[e.InvalidCharacter=16]="InvalidCharacter"})(xe||(xe={}));function Ue(e){switch(e){case 1:return"InvalidSymbol";case 2:return"InvalidNumberFormat";case 3:return"PropertyNameExpected";case 4:return"ValueExpected";case 5:return"ColonExpected";case 6:return"CommaExpected";case 7:return"CloseBraceExpected";case 8:return"CloseBracketExpected";case 9:return"EndOfFileExpected";case 10:return"InvalidCommentToken";case 11:return"UnexpectedEndOfComment";case 12:return"UnexpectedEndOfString";case 13:return"UnexpectedEndOfNumber";case 14:return"InvalidUnicode";case 15:return"InvalidEscapeCharacter";case 16:return"InvalidCharacter"}return"<unknown ParseErrorCode>"}function Fe(e,n,i,t){return Pe(e,n,i,t)}function Ge(e,n){let i=n.slice(0).sort((r,s)=>{let c=r.offset-s.offset;return c===0?r.length-s.length:c}),t=e.length;for(let r=i.length-1;r>=0;r--){let s=i[r];if(s.offset+s.length<=t)e=re(e,s);else throw new Error("Overlapping edit");t=s.offset}return e}var St=/(?:[Eec]{1,6}|G{1,5}|[Qq]{1,5}|(?:[yYur]+|U{1,5})|[ML]{1,5}|d{1,2}|D{1,3}|F{1}|[abB]{1,5}|[hkHK]{1,2}|w{1,2}|W{1}|m{1,2}|s{1,2}|[zZOvVxX]{1,4})(?=([^']*'[^']*')*[^']*$)/g;function Xe(e){let n={};return e.replace(St,i=>{let t=i.length;switch(i[0]){case"G":n.era=t===4?"long":t===5?"narrow":"short";break;case"y":n.year=t===2?"2-digit":"numeric";break;case"Y":case"u":case"U":case"r":throw new RangeError("`Y/u/U/r` (year) patterns are not supported, use `y` instead");case"q":case"Q":throw new RangeError("`q/Q` (quarter) patterns are not supported");case"M":case"L":n.month=["numeric","2-digit","short","long","narrow"][t-1];break;case"w":case"W":throw new RangeError("`w/W` (week) patterns are not supported");case"d":n.day=["numeric","2-digit"][t-1];break;case"D":case"F":case"g":throw new RangeError("`D/F/g` (day) patterns are not supported, use `d` instead");case"E":n.weekday=t===4?"long":t===5?"narrow":"short";break;case"e":if(t<4)throw new RangeError("`e..eee` (weekday) patterns are not supported");n.weekday=["short","long","narrow","short"][t-3];break;case"c":if(t<4)throw new RangeError("`c..ccc` (weekday) patterns are not supported");n.weekday=["short","long","narrow","short"][t-3];break;case"a":n.hour12=!0;break;case"b":case"B":throw new RangeError("`b/B` (period) patterns are not supported, use `a` instead");case"h":n.hourCycle="h12",n.hour=["numeric","2-digit"][t-1];break;case"H":n.hourCycle="h23",n.hour=["numeric","2-digit"][t-1];break;case"K":n.hourCycle="h11",n.hour=["numeric","2-digit"][t-1];break;case"k":n.hourCycle="h24",n.hour=["numeric","2-digit"][t-1];break;case"j":case"J":case"C":throw new RangeError("`j/J/C` (hour) patterns are not supported, use `h/H/K/k` instead");case"m":n.minute=["numeric","2-digit"][t-1];break;case"s":n.second=["numeric","2-digit"][t-1];break;case"S":case"A":throw new RangeError("`S/A` (second) patterns are not supported, use `s` instead");case"z":n.timeZoneName=t<4?"short":"long";break;case"Z":case"O":case"v":case"V":case"X":case"x":throw new RangeError("`Z/O/v/V/X/x` (timeZone) patterns are not supported, use `z` instead")}return""}),n}var Lt=/[\t-\r \x85\u200E\u200F\u2028\u2029]/i;function Je(e){if(e.length===0)throw new Error("Number skeleton cannot be empty");let n=e.split(Lt).filter(t=>t.length>0),i=[];for(let t of n){let r=t.split("/");if(r.length===0)throw new Error("Invalid number skeleton");let[s,...c]=r;for(let o of c)if(o.length===0)throw new Error("Invalid number skeleton");i.push({stem:s,options:c})}return i}function Ot(e){return e.replace(/^(.*?)-/,"")}var je=/^\.(?:(0+)(\*)?|(#+)|(0+)(#+))$/g,$e=/^(@+)?(\+|#+)?[rs]?$/g,Nt=/(\*)(0+)|(#+)(0+)|(0+)/g,We=/^(0+)$/;function Ve(e){let n={};return e[e.length-1]==="r"?n.roundingPriority="morePrecision":e[e.length-1]==="s"&&(n.roundingPriority="lessPrecision"),e.replace($e,function(i,t,r){return typeof r!="string"?(n.minimumSignificantDigits=t.length,n.maximumSignificantDigits=t.length):r==="+"?n.minimumSignificantDigits=t.length:t[0]==="#"?n.maximumSignificantDigits=t.length:(n.minimumSignificantDigits=t.length,n.maximumSignificantDigits=t.length+(typeof r=="string"?r.length:0)),""}),n}function Ze(e){switch(e){case"sign-auto":return{signDisplay:"auto"};case"sign-accounting":case"()":return{currencySign:"accounting"};case"sign-always":case"+!":return{signDisplay:"always"};case"sign-accounting-always":case"()!":return{signDisplay:"always",currencySign:"accounting"};case"sign-except-zero":case"+?":return{signDisplay:"exceptZero"};case"sign-accounting-except-zero":case"()?":return{signDisplay:"exceptZero",currencySign:"accounting"};case"sign-never":case"+_":return{signDisplay:"never"}}}function _t(e){let n;if(e[0]==="E"&&e[1]==="E"?(n={notation:"engineering"},e=e.slice(2)):e[0]==="E"&&(n={notation:"scientific"},e=e.slice(1)),n){let i=e.slice(0,2);if(i==="+!"?(n.signDisplay="always",e=e.slice(2)):i==="+?"&&(n.signDisplay="exceptZero",e=e.slice(2)),!We.test(e))throw new Error("Malformed concise eng/scientific notation");n.minimumIntegerDigits=e.length}return n}function ze(e){let n={},i=Ze(e);return i||n}function qe(e){let n={};for(let i of e){switch(i.stem){case"percent":case"%":n.style="percent";continue;case"%x100":n.style="percent",n.scale=100;continue;case"currency":n.style="currency",n.currency=i.options[0];continue;case"group-off":case",_":n.useGrouping=!1;continue;case"precision-integer":case".":n.maximumFractionDigits=0;continue;case"measure-unit":n.style="unit",n.unit=Ot(i.options[0]);continue;case"unit":n.style="unit",n.unit=i.options[0];continue;case"compact-short":case"K":n.notation="compact",n.compactDisplay="short";continue;case"compact-long":case"KK":n.notation="compact",n.compactDisplay="long";continue;case"scientific":n={...n,notation:"scientific",...i.options.reduce((s,c)=>({...s,...ze(c)}),{})};continue;case"engineering":n={...n,notation:"engineering",...i.options.reduce((s,c)=>({...s,...ze(c)}),{})};continue;case"notation-simple":n.notation="standard";continue;case"unit-width-narrow":n.currencyDisplay="narrowSymbol",n.unitDisplay="narrow";continue;case"unit-width-short":n.currencyDisplay="code",n.unitDisplay="short";continue;case"unit-width-full-name":n.currencyDisplay="name",n.unitDisplay="long";continue;case"unit-width-iso-code":n.currencyDisplay="symbol";continue;case"scale":n.scale=parseFloat(i.options[0]);continue;case"rounding-mode-floor":n.roundingMode="floor";continue;case"rounding-mode-ceiling":n.roundingMode="ceil";continue;case"rounding-mode-down":n.roundingMode="trunc";continue;case"rounding-mode-up":n.roundingMode="expand";continue;case"rounding-mode-half-even":n.roundingMode="halfEven";continue;case"rounding-mode-half-down":n.roundingMode="halfTrunc";continue;case"rounding-mode-half-up":n.roundingMode="halfExpand";continue;case"integer-width":if(i.options.length>1)throw new RangeError("integer-width stems only accept a single optional option");i.options[0].replace(Nt,function(s,c,o,l,a,h){if(c)n.minimumIntegerDigits=o.length;else{if(l&&a)throw new Error("We currently do not support maximum integer digits");if(h)throw new Error("We currently do not support exact integer digits")}return""});continue}if(We.test(i.stem)){n.minimumIntegerDigits=i.stem.length;continue}if(je.test(i.stem)){if(i.options.length>1)throw new RangeError("Fraction-precision stems only accept a single optional option");i.stem.replace(je,function(c,o,l,a,h,u){return l==="*"?n.minimumFractionDigits=o.length:a&&a[0]==="#"?n.maximumFractionDigits=a.length:h&&u?(n.minimumFractionDigits=h.length,n.maximumFractionDigits=h.length+u.length):(n.minimumFractionDigits=o.length,n.maximumFractionDigits=o.length),""});let s=i.options[0];s==="w"?n={...n,trailingZeroDisplay:"stripIfInteger"}:s&&(n={...n,...Ve(s)});continue}if($e.test(i.stem)){n={...n,...Ve(i.stem)};continue}let t=Ze(i.stem);t&&(n={...n,...t});let r=_t(i.stem);r&&(n={...n,...r})}return n}var It=(function(e){return e[e.EXPECT_ARGUMENT_CLOSING_BRACE=1]="EXPECT_ARGUMENT_CLOSING_BRACE",e[e.EMPTY_ARGUMENT=2]="EMPTY_ARGUMENT",e[e.MALFORMED_ARGUMENT=3]="MALFORMED_ARGUMENT",e[e.EXPECT_ARGUMENT_TYPE=4]="EXPECT_ARGUMENT_TYPE",e[e.INVALID_ARGUMENT_TYPE=5]="INVALID_ARGUMENT_TYPE",e[e.EXPECT_ARGUMENT_STYLE=6]="EXPECT_ARGUMENT_STYLE",e[e.INVALID_NUMBER_SKELETON=7]="INVALID_NUMBER_SKELETON",e[e.INVALID_DATE_TIME_SKELETON=8]="INVALID_DATE_TIME_SKELETON",e[e.EXPECT_NUMBER_SKELETON=9]="EXPECT_NUMBER_SKELETON",e[e.EXPECT_DATE_TIME_SKELETON=10]="EXPECT_DATE_TIME_SKELETON",e[e.UNCLOSED_QUOTE_IN_ARGUMENT_STYLE=11]="UNCLOSED_QUOTE_IN_ARGUMENT_STYLE",e[e.EXPECT_SELECT_ARGUMENT_OPTIONS=12]="EXPECT_SELECT_ARGUMENT_OPTIONS",e[e.EXPECT_PLURAL_ARGUMENT_OFFSET_VALUE=13]="EXPECT_PLURAL_ARGUMENT_OFFSET_VALUE",e[e.INVALID_PLURAL_ARGUMENT_OFFSET_VALUE=14]="INVALID_PLURAL_ARGUMENT_OFFSET_VALUE",e[e.EXPECT_SELECT_ARGUMENT_SELECTOR=15]="EXPECT_SELECT_ARGUMENT_SELECTOR",e[e.EXPECT_PLURAL_ARGUMENT_SELECTOR=16]="EXPECT_PLURAL_ARGUMENT_SELECTOR",e[e.EXPECT_SELECT_ARGUMENT_SELECTOR_FRAGMENT=17]="EXPECT_SELECT_ARGUMENT_SELECTOR_FRAGMENT",e[e.EXPECT_PLURAL_ARGUMENT_SELECTOR_FRAGMENT=18]="EXPECT_PLURAL_ARGUMENT_SELECTOR_FRAGMENT",e[e.INVALID_PLURAL_ARGUMENT_SELECTOR=19]="INVALID_PLURAL_ARGUMENT_SELECTOR",e[e.DUPLICATE_PLURAL_ARGUMENT_SELECTOR=20]="DUPLICATE_PLURAL_ARGUMENT_SELECTOR",e[e.DUPLICATE_SELECT_ARGUMENT_SELECTOR=21]="DUPLICATE_SELECT_ARGUMENT_SELECTOR",e[e.MISSING_OTHER_CLAUSE=22]="MISSING_OTHER_CLAUSE",e[e.INVALID_TAG=23]="INVALID_TAG",e[e.INVALID_TAG_NAME=25]="INVALID_TAG_NAME",e[e.UNMATCHED_CLOSING_TAG=26]="UNMATCHED_CLOSING_TAG",e[e.UNCLOSED_TAG=27]="UNCLOSED_TAG",e})({}),$=(function(e){return e[e.literal=0]="literal",e[e.argument=1]="argument",e[e.number=2]="number",e[e.date=3]="date",e[e.time=4]="time",e[e.select=5]="select",e[e.plural=6]="plural",e[e.pound=7]="pound",e[e.tag=8]="tag",e})({});function Pt(e){return e.type===2}function Mt(e){return e.type===3}function Rt(e){return e.type===4}function xt(e){return e.type===5}function Dt(e){return e.type===6}function Ut(e){return e.type===8}function Ft(e){return!!(e&&typeof e=="object"&&e.type===0)}function Gt(e){return!!(e&&typeof e=="object"&&e.type===1)}var Ke=/[ \xA0\u1680\u2000-\u200A\u202F\u205F\u3000]/,jt=/([^\t-\r -\/:-@\[-\^`\{-~\x85\xA0-\xA7\xA9\xAB\xAC\xAE\xB0\xB1\xB6\xBB\xBF\xD7\xF7\u1680\u2000-\u200A\u2010-\u2029\u202F-\u203E\u2041-\u2053\u2055-\u205F\u2190-\u245F\u2500-\u2775\u2794-\u2BFF\u2E00-\u2E7F\u3000-\u3003\u3008-\u3020\u3030\uFD3E\uFD3F\uFE45\uFE46]*)/g,K={"001":["H","h"],419:["h","H","hB","hb"],AC:["H","h","hb","hB"],AD:["H","hB"],AE:["h","hB","hb","H"],AF:["H","hb","hB","h"],AG:["h","hb","H","hB"],AI:["H","h","hb","hB"],AL:["h","H","hB"],AM:["H","hB"],AO:["H","hB"],AR:["H","h","hB","hb"],AS:["h","H"],AT:["H","hB"],AU:["h","hb","H","hB"],AW:["H","hB"],AX:["H"],AZ:["H","hB","h"],BA:["H","hB","h"],BB:["h","hb","H","hB"],BD:["h","hB","H"],BE:["H","hB"],BF:["H","hB"],BG:["H","hB","h"],BH:["h","hB","hb","H"],BI:["H","h"],BJ:["H","hB"],BL:["H","hB"],BM:["h","hb","H","hB"],BN:["hb","hB","h","H"],BO:["h","H","hB","hb"],BQ:["H"],BR:["H","hB"],BS:["h","hb","H","hB"],BT:["h","H"],BW:["H","h","hb","hB"],BY:["H","h"],BZ:["H","h","hb","hB"],CA:["h","hb","H","hB"],CC:["H","h","hb","hB"],CD:["hB","H"],CF:["H","h","hB"],CG:["H","hB"],CH:["H","hB","h"],CI:["H","hB"],CK:["H","h","hb","hB"],CL:["H","h","hB","hb"],CM:["H","h","hB"],CN:["H","hB","hb","h"],CO:["h","H","hB","hb"],CP:["H"],CR:["h","H","hB","hb"],CU:["h","H","hB","hb"],CV:["H","hB"],CW:["H","hB"],CX:["H","h","hb","hB"],CY:["h","H","hb","hB"],CZ:["H"],DE:["H","hB"],DG:["H","h","hb","hB"],DJ:["h","H"],DK:["H"],DM:["h","hb","H","hB"],DO:["h","H","hB","hb"],DZ:["h","hB","hb","H"],EA:["H","h","hB","hb"],EC:["h","H","hB","hb"],EE:["H","hB"],EG:["h","hB","hb","H"],EH:["h","hB","hb","H"],ER:["h","H"],ES:["H","hB","h","hb"],ET:["hB","hb","h","H"],FI:["H"],FJ:["h","hb","H","hB"],FK:["H","h","hb","hB"],FM:["h","hb","H","hB"],FO:["H","h"],FR:["H","hB"],GA:["H","hB"],GB:["H","h","hb","hB"],GD:["h","hb","H","hB"],GE:["H","hB","h"],GF:["H","hB"],GG:["H","h","hb","hB"],GH:["h","H"],GI:["H","h","hb","hB"],GL:["H","h"],GM:["h","hb","H","hB"],GN:["H","hB"],GP:["H","hB"],GQ:["H","hB","h","hb"],GR:["h","H","hb","hB"],GS:["H","h","hb","hB"],GT:["h","H","hB","hb"],GU:["h","hb","H","hB"],GW:["H","hB"],GY:["h","hb","H","hB"],HK:["h","hB","hb","H"],HN:["h","H","hB","hb"],HR:["H","hB"],HT:["H","hB"],HU:["H","h"],IC:["H","h","hB","hb"],ID:["H"],IE:["H","h","hb","hB"],IL:["H","hB"],IM:["H","h","hb","hB"],IN:["h","H"],IO:["H","h","hb","hB"],IQ:["h","hB","hb","H"],IR:["hB","H"],IS:["H"],IT:["H","hB"],JE:["H","h","hb","hB"],JM:["h","hb","H","hB"],JO:["h","hB","hb","H"],JP:["H","K","h"],KE:["hB","hb","H","h"],KG:["H","h","hB","hb"],KH:["hB","h","H","hb"],KI:["h","hb","H","hB"],KM:["H","h","hB","hb"],KN:["h","hb","H","hB"],KP:["h","H","hB","hb"],KR:["h","H","hB","hb"],KW:["h","hB","hb","H"],KY:["h","hb","H","hB"],KZ:["H","hB"],LA:["H","hb","hB","h"],LB:["h","hB","hb","H"],LC:["h","hb","H","hB"],LI:["H","hB","h"],LK:["H","h","hB","hb"],LR:["h","hb","H","hB"],LS:["h","H"],LT:["H","h","hb","hB"],LU:["H","h","hB"],LV:["H","hB","hb","h"],LY:["h","hB","hb","H"],MA:["H","h","hB","hb"],MC:["H","hB"],MD:["H","hB"],ME:["H","hB","h"],MF:["H","hB"],MG:["H","h"],MH:["h","hb","H","hB"],MK:["H","h","hb","hB"],ML:["H"],MM:["hB","hb","H","h"],MN:["H","h","hb","hB"],MO:["h","hB","hb","H"],MP:["h","hb","H","hB"],MQ:["H","hB"],MR:["h","hB","hb","H"],MS:["H","h","hb","hB"],MT:["H","h"],MU:["H","h"],MV:["H","h"],MW:["h","hb","H","hB"],MX:["h","H","hB","hb"],MY:["hb","hB","h","H"],MZ:["H","hB"],NA:["h","H","hB","hb"],NC:["H","hB"],NE:["H"],NF:["H","h","hb","hB"],NG:["H","h","hb","hB"],NI:["h","H","hB","hb"],NL:["H","hB"],NO:["H","h"],NP:["H","h","hB"],NR:["H","h","hb","hB"],NU:["H","h","hb","hB"],NZ:["h","hb","H","hB"],OM:["h","hB","hb","H"],PA:["h","H","hB","hb"],PE:["h","H","hB","hb"],PF:["H","h","hB"],PG:["h","H"],PH:["h","hB","hb","H"],PK:["h","hB","H"],PL:["H","h"],PM:["H","hB"],PN:["H","h","hb","hB"],PR:["h","H","hB","hb"],PS:["h","hB","hb","H"],PT:["H","hB"],PW:["h","H"],PY:["H","h","hB","hb"],QA:["h","hB","hb","H"],RE:["H","hB"],RO:["H","hB"],RS:["H","hB","h"],RU:["H"],RW:["hB","hb","H","h"],SA:["h","hB","hb","H"],SB:["h","hb","H","hB"],SC:["H","h","hB"],SD:["h","hB","hb","H"],SE:["H"],SG:["h","hb","H","hB"],SH:["H","h","hb","hB"],SI:["H","hB"],SJ:["H"],SK:["H"],SL:["h","hb","H","hB"],SM:["H","h","hB"],SN:["H","h","hB"],SO:["h","H"],SR:["H","hB"],SS:["h","hb","H","hB"],ST:["H","hB"],SV:["h","H","hB","hb"],SX:["H","h","hb","hB"],SY:["h","hB","hb","H"],SZ:["h","hb","H","hB"],TA:["H","h","hb","hB"],TC:["h","hb","H","hB"],TD:["h","H","hB"],TF:["H","h","hB"],TG:["H","hB"],TH:["H","h"],TJ:["H","h"],TL:["H","hB","hb","h"],TM:["H","h"],TN:["h","hB","hb","H"],TO:["h","H"],TR:["H","hB"],TT:["h","hb","H","hB"],TW:["hB","hb","h","H"],TZ:["hB","hb","H","h"],UA:["H","hB","h"],UG:["hB","hb","H","h"],UM:["h","hb","H","hB"],US:["h","hb","H","hB"],UY:["H","h","hB","hb"],UZ:["H","hB","h"],VA:["H","h","hB"],VC:["h","hb","H","hB"],VE:["h","H","hB","hb"],VG:["h","hb","H","hB"],VI:["h","hb","H","hB"],VN:["H","h"],VU:["h","H"],WF:["H","hB"],WS:["h","H"],XK:["H","hB","h"],YE:["h","hB","hb","H"],YT:["H","hB"],ZA:["H","h","hb","hB"],ZM:["H","hB"],ZW:["H","h"],"af-ZA":["H","h","hB","hb"],"ar-001":["h","hB","hb","H"],"ca-ES":["H","h","hB"],"en-001":["h","hb","H","hB"],"en-HK":["h","hb","H","hB"],"en-IL":["H","h","hb","hB"],"en-MY":["h","hb","H","hB"],"es-BR":["H","h","hB","hb"],"es-ES":["H","h","hB","hb"],"es-GQ":["H","h","hB","hb"],"fr-CA":["H","h","hB"],"gl-ES":["H","h","hB"],"gu-IN":["hB","hb","h","H"],"hi-IN":["hB","h","H"],"it-CH":["H","h","hB"],"it-IT":["H","h","hB"],"kn-IN":["hB","h","H"],"ku-SY":["H","hB"],"ml-IN":["hB","h","H"],"mr-IN":["hB","hb","h","H"],"pa-IN":["hB","hb","h","H"],"ta-IN":["hB","h","hb","H"],"te-IN":["hB","h","H"],"zu-ZA":["H","hB","hb","h"]};function Vt(e,n){let i="";for(let t=0;t<e.length;t++){let r=e.charAt(t);if(r==="j"){let s=0;for(;t+1<e.length&&e.charAt(t+1)===r;)s++,t++;let c=1+(s&1),o=s<2?1:3+(s>>1),l="a",a=zt(n);for((a=="H"||a=="k")&&(o=0);o-- >0;)i+=l;for(;c-- >0;)i=a+i}else r==="J"?i+="H":i+=r}return i}function zt(e){let n=e.hourCycle;if(n===void 0){let r=e;n=r.getHourCycles?.()[0]??r.hourCycles?.[0]}if(n)switch(n){case"h24":return"k";case"h23":return"H";case"h12":return"h";case"h11":return"K";default:throw new Error("Invalid hourCycle")}let i=e.language,t;return i!=="root"&&(t=e.maximize().region),(K[`${i}-${t}`]||K[t||""]||K[i||""]||K[`${i}-001`]||K["001"])[0].charAt(0)}var Xt=new RegExp(`^${Ke.source}*`),Jt=new RegExp(`${Ke.source}*$`);function E(e,n){return{start:e,end:n}}var $t=!!Object.fromEntries,Wt=!!String.prototype.trimStart,Zt=!!String.prototype.trimEnd,Qe=$t?Object.fromEntries:function(n){let i={};for(let[t,r]of n)i[t]=r;return i},qt=Wt?function(n){return n.trimStart()}:function(n){return n.replace(Xt,"")},Qt=Zt?function(n){return n.trimEnd()}:function(n){return n.replace(Jt,"")},Ye=Yt();function Yt(){try{let e=new RegExp("([^\\p{White_Space}\\p{Pattern_Syntax}]*)","yu");if(e.exec("a ")?.[1]==="a")return e}catch{}return jt}function Kt(e,n){return Ye.lastIndex=n,Ye.exec(e)[1]??""}function Ct(e){if(e.length===0)return null;let n=1,i=1;for(let t=0;t<e.length;){let r=e.charCodeAt(t);switch(r){case 35:case 39:case 60:case 123:case 125:return null}if(r===10)n++,i=1,t++;else if(i++,r>=55296&&r<=56319&&t+1<e.length){let s=e.charCodeAt(t+1);t+=s>=56320&&s<=57343?2:1}else t++}return{offset:e.length,line:n,column:i}}var en=class{constructor(e,n={}){this.message=e,this.position={offset:0,line:1,column:1},this.ignoreTag=!!n.ignoreTag,this.locale=n.locale,this.requiresOtherClause=!!n.requiresOtherClause,this.shouldParseSkeletons=!!n.shouldParseSkeletons,this.captureEscapes=!!n.captureEscapes}parse(){if(this.offset()!==0)throw Error("parser can only be used once");if(this.message.length>0){let e=this.message.charCodeAt(0);if(e!==35&&e!==39&&e!==60&&e!==123&&e!==125){let n=Ct(this.message);if(n){let i=this.clonePosition();return this.position=n,{val:[{type:0,value:this.message,...this.captureEscapes&&{rawValue:this.message},location:E(i,this.clonePosition())}],err:null}}}}return this.parseMessage(0,"",!1)}parseMessage(e,n,i){let t=[];for(;!this.isEOF();){let r=this.char();if(r===123){let s=this.parseArgument(e,i);if(s.err)return s;t.push(s.val)}else{if(r===125&&e>0)break;if(r===35&&(n==="plural"||n==="selectordinal")){let s=this.clonePosition();this.bump(),t.push({type:7,location:E(s,this.clonePosition())})}else if(r===60&&!this.ignoreTag&&this.peek()===47){if(i)break;return this.error(26,E(this.clonePosition(),this.clonePosition()))}else if(r===60&&!this.ignoreTag&&ye(this.peek()||0)){let s=this.parseTag(e,n);if(s.err)return s;t.push(s.val)}else{let s=this.parseLiteral(e,n);if(s.err)return s;t.push(s.val)}}}return{val:t,err:null}}parseTag(e,n){let i=this.clonePosition();this.bump();let t=this.parseTagName();if(this.bumpSpace(),this.bumpIf("/>"))return{val:{type:0,value:`<${t}/>`,location:E(i,this.clonePosition())},err:null};if(this.bumpIf(">")){let r=this.parseMessage(e+1,n,!0);if(r.err)return r;let s=r.val,c=this.clonePosition();if(this.bumpIf("</")){if(this.isEOF()||!ye(this.char()))return this.error(23,E(c,this.clonePosition()));let o=this.clonePosition();return t!==this.parseTagName()?this.error(26,E(o,this.clonePosition())):(this.bumpSpace(),this.bumpIf(">")?{val:{type:8,value:t,children:s,location:E(i,this.clonePosition())},err:null}:this.error(23,E(c,this.clonePosition())))}else return this.error(27,E(i,this.clonePosition()))}else return this.error(23,E(i,this.clonePosition()))}parseTagName(){let e=this.offset();for(this.bump();!this.isEOF()&&nn(this.char());)this.bump();return this.message.slice(e,this.offset())}parseLiteral(e,n){let i=this.clonePosition(),t="";for(;;){let s=this.tryParseQuote(n);if(s){t+=s;continue}let c=this.tryParseUnquoted(e,n);if(c){t+=c;continue}let o=this.tryParseLeftAngleBracket();if(o){t+=o;continue}break}let r=E(i,this.clonePosition());return{val:{type:0,value:t,location:r,...this.captureEscapes&&{rawValue:this.message.slice(i.offset,this.offset())}},err:null}}tryParseLeftAngleBracket(){return!this.isEOF()&&this.char()===60&&(this.ignoreTag||!tn(this.peek()||0))?(this.bump(),"<"):null}tryParseQuote(e){if(this.isEOF()||this.char()!==39)return null;switch(this.peek()){case 39:return this.bump(),this.bump(),"'";case 123:case 60:case 62:case 125:break;case 35:if(e==="plural"||e==="selectordinal")break;return null;default:return null}this.bump();let n=[this.char()];for(this.bump();!this.isEOF();){let i=this.char();if(i===39)if(this.peek()===39)n.push(39),this.bump();else{this.bump();break}else n.push(i);this.bump()}return String.fromCodePoint(...n)}tryParseUnquoted(e,n){if(this.isEOF())return null;let i=this.char();return i===60||i===123||i===35&&(n==="plural"||n==="selectordinal")||i===125&&e>0?null:(this.bump(),String.fromCodePoint(i))}parseArgument(e,n){let i=this.clonePosition();if(this.bump(),this.bumpSpace(),this.isEOF())return this.error(1,E(i,this.clonePosition()));if(this.char()===125)return this.bump(),this.error(2,E(i,this.clonePosition()));let t=this.parseIdentifierIfPossible().value;if(!t)return this.error(3,E(i,this.clonePosition()));if(this.bumpSpace(),this.isEOF())return this.error(1,E(i,this.clonePosition()));switch(this.char()){case 125:return this.bump(),{val:{type:1,value:t,location:E(i,this.clonePosition())},err:null};case 44:return this.bump(),this.bumpSpace(),this.isEOF()?this.error(1,E(i,this.clonePosition())):this.parseArgumentOptions(e,n,t,i);default:return this.error(3,E(i,this.clonePosition()))}}parseIdentifierIfPossible(){let e=this.clonePosition(),n=this.offset(),i=Kt(this.message,n),t=n+i.length;return this.bumpTo(t),{value:i,location:E(e,this.clonePosition())}}parseArgumentOptions(e,n,i,t){let r=this.clonePosition(),s=this.parseIdentifierIfPossible().value,c=this.clonePosition();switch(s){case"":return this.error(4,E(r,c));case"number":case"date":case"time":{this.bumpSpace();let o=null;if(this.bumpIf(",")){this.bumpSpace();let h=this.clonePosition(),u=this.parseSimpleArgStyleIfPossible();if(u.err)return u;let m=Qt(u.val);if(m.length===0)return this.error(6,E(this.clonePosition(),this.clonePosition()));o={style:m,styleLocation:E(h,this.clonePosition())}}let l=this.tryParseArgumentClose(t);if(l.err)return l;let a=E(t,this.clonePosition());if(o&&o.style.startsWith("::")){let h=qt(o.style.slice(2));if(s==="number"){let u=this.parseNumberSkeletonFromString(h,o.styleLocation);return u.err?u:{val:{type:2,value:i,location:a,style:u.val},err:null}}else{if(h.length===0)return this.error(10,a);let u=h;this.locale&&(u=Vt(h,this.locale));let m={type:1,pattern:u,location:o.styleLocation,parsedOptions:this.shouldParseSkeletons?Xe(u):{}};return{val:{type:s==="date"?3:4,value:i,location:a,style:m},err:null}}}return{val:{type:s==="number"?2:s==="date"?3:4,value:i,location:a,style:o?.style??null},err:null}}case"plural":case"selectordinal":case"select":{let o=this.clonePosition();if(this.bumpSpace(),!this.bumpIf(","))return this.error(12,E(o,{...o}));this.bumpSpace();let l=this.parseIdentifierIfPossible(),a=0;if(s!=="select"&&l.value==="offset"){if(!this.bumpIf(":"))return this.error(13,E(this.clonePosition(),this.clonePosition()));this.bumpSpace();let y=this.tryParseDecimalInteger(13,14);if(y.err)return y;this.bumpSpace(),l=this.parseIdentifierIfPossible(),a=y.val}let h=this.tryParsePluralOrSelectOptions(e,s,n,l);if(h.err)return h;let u=this.tryParseArgumentClose(t);if(u.err)return u;let m=E(t,this.clonePosition());return s==="select"?{val:{type:5,value:i,options:Qe(h.val),location:m},err:null}:{val:{type:6,value:i,options:Qe(h.val),offset:a,pluralType:s==="plural"?"cardinal":"ordinal",location:m},err:null}}default:return this.error(5,E(r,c))}}tryParseArgumentClose(e){return this.isEOF()||this.char()!==125?this.error(1,E(e,this.clonePosition())):(this.bump(),{val:!0,err:null})}parseSimpleArgStyleIfPossible(){let e=0,n=this.clonePosition();for(;!this.isEOF();)switch(this.char()){case 39:{this.bump();let i=this.clonePosition();if(!this.bumpUntil("'"))return this.error(11,E(i,this.clonePosition()));this.bump();break}case 123:e+=1,this.bump();break;case 125:if(e>0)e-=1;else return{val:this.message.slice(n.offset,this.offset()),err:null};break;default:this.bump()}return{val:this.message.slice(n.offset,this.offset()),err:null}}parseNumberSkeletonFromString(e,n){let i=[];try{i=Je(e)}catch{return this.error(7,n)}return{val:{type:0,tokens:i,location:n,parsedOptions:this.shouldParseSkeletons?qe(i):{}},err:null}}tryParsePluralOrSelectOptions(e,n,i,t){let r=!1,s=[],c=new Set,{value:o,location:l}=t;for(;;){if(o.length===0){let m=this.clonePosition();if(n!=="select"&&this.bumpIf("=")){let y=this.tryParseDecimalInteger(16,19);if(y.err)return y;l=E(m,this.clonePosition()),o=this.message.slice(m.offset,this.offset())}else break}if(c.has(o))return this.error(n==="select"?21:20,l);o==="other"&&(r=!0),this.bumpSpace();let a=this.clonePosition();if(!this.bumpIf("{"))return this.error(n==="select"?17:18,E(this.clonePosition(),this.clonePosition()));let h=this.parseMessage(e+1,n,i);if(h.err)return h;let u=this.tryParseArgumentClose(a);if(u.err)return u;s.push([o,{value:h.val,location:E(a,this.clonePosition())}]),c.add(o),this.bumpSpace(),{value:o,location:l}=this.parseIdentifierIfPossible()}return s.length===0?this.error(n==="select"?15:16,E(this.clonePosition(),this.clonePosition())):this.requiresOtherClause&&!r?this.error(22,E(this.clonePosition(),this.clonePosition())):{val:s,err:null}}tryParseDecimalInteger(e,n){let i=1,t=this.clonePosition();this.bumpIf("+")||this.bumpIf("-")&&(i=-1);let r=!1,s=0;for(;!this.isEOF();){let o=this.char();if(o>=48&&o<=57)r=!0,s=s*10+(o-48),this.bump();else break}let c=E(t,this.clonePosition());return r?(s*=i,Number.isSafeInteger(s)?{val:s,err:null}:this.error(n,c)):this.error(e,c)}offset(){return this.position.offset}isEOF(){return this.offset()===this.message.length}clonePosition(){return{offset:this.position.offset,line:this.position.line,column:this.position.column}}char(){let e=this.position.offset;if(e>=this.message.length)throw Error("out of bound");let n=this.message.codePointAt(e);if(n===void 0)throw Error(`Offset ${e} is at invalid UTF-16 code unit boundary`);return n}error(e,n){return{val:null,err:{kind:e,message:this.message,location:n}}}bump(){if(this.isEOF())return;let e=this.char();e===10?(this.position.line+=1,this.position.column=1,this.position.offset+=1):(this.position.column+=1,this.position.offset+=e<65536?1:2)}bumpIf(e){let n=this.offset();if(this.message.slice(n,n+e.length)===e){for(let i=0;i<e.length;i++)this.bump();return!0}return!1}bumpUntil(e){let n=this.offset(),i=this.message.indexOf(e,n);return i>=0?(this.bumpTo(i),!0):(this.bumpTo(this.message.length),!1)}bumpTo(e){if(this.offset()>e)throw Error(`targetOffset ${e} must be greater than or equal to the current offset ${this.offset()}`);for(e=Math.min(e,this.message.length);;){let n=this.offset();if(n===e)break;if(n>e)throw Error(`targetOffset ${e} is at invalid UTF-16 code unit boundary`);if(this.bump(),this.isEOF())break}}bumpSpace(){for(;!this.isEOF()&&rn(this.char());)this.bump()}peek(){if(this.isEOF())return null;let e=this.char(),n=this.offset();return this.message.charCodeAt(n+(e>=65536?2:1))??null}};function ye(e){return e>=97&&e<=122||e>=65&&e<=90}function tn(e){return ye(e)||e===47}function nn(e){return e===45||e===46||e>=48&&e<=57||e===95||e>=97&&e<=122||e>=65&&e<=90||e==183||e>=192&&e<=214||e>=216&&e<=246||e>=248&&e<=893||e>=895&&e<=8191||e>=8204&&e<=8205||e>=8255&&e<=8256||e>=8304&&e<=8591||e>=11264&&e<=12271||e>=12289&&e<=55295||e>=63744&&e<=64975||e>=65008&&e<=65533||e>=65536&&e<=983039}function rn(e){return e>=9&&e<=13||e===32||e===133||e>=8206&&e<=8207||e===8232||e===8233}function ke(e){e.forEach(n=>{if(delete n.location,xt(n)||Dt(n))for(let i in n.options)delete n.options[i].location,ke(n.options[i].value);else Pt(n)&&Ft(n.style)||(Mt(n)||Rt(n))&&Gt(n.style)?delete n.style.location:Ut(n)&&ke(n.children)})}function Ce(e,n={}){n={shouldParseSkeletons:!0,requiresOtherClause:!0,...n};let i=new en(e,n).parse();if(i.err){let t=SyntaxError(It[i.err.kind]);throw t.location=i.err.location,t.originalMessage=i.err.message,t}return n?.captureLocation||ke(i.val),i.val}var et=/\{\s*[^,{}\s]+\s*,\s*(?:select|plural|selectordinal|date|time|number)\b/,sn=/\{\{\s*(-\s*)?([\p{L}\p{N}_.-]+)(?:\s*,\s*([^{}]+?))?\s*\}\}|(?<!\{)([$]?)\{\s*([\p{L}\p{N}_.-]+)\s*\}(?!\})|%%|%(?:(\d+)\$)?([-+0#]*\d*(?:\.\d+)?[sdifouxX])|\{(\d+)(?:,\s*-?\d+)?:[^{}]*\}|%\(([^()]+)\)([-+0#]*\d*(?:\.\d+)?[sdifouxXr])/gu;function oe(e){let n=[],i=0;for(let t of e.matchAll(sn)){let[r,s,c,o,l,a,h,u,m,y,B]=t;if(r==="%%"||u&&/^%[1-9]/.test(r)&&!h&&/^\p{L}/u.test(e.slice(t.index+r.length)))continue;let H;m?H="{"+m+"}":y?H="%("+y+")"+B:c?H="{{"+(s?"- ":"")+c+(o?", "+o.trim():"")+"}}":a?H=l+"{"+a+"}":H="%"+(h||++i)+"$"+u,n.push({id:H,raw:r,offset:t.index})}return n}function on(e){let n=new Set;function i(t){for(let r of t){if(r.type===$.literal||r.type===$.pound)continue;let s=r.value,c=r.type===$.plural?r.pluralType:$[r.type],o=c==="argument"?"{"+s+"}":"{"+s+", "+c+"}";if(n.add(o),!!r.options){r.offset&&n.add(o+" offset:"+r.offset);for(let[l,a]of Object.entries(r.options))(r.type===$.select||l.startsWith("="))&&n.add(o+" "+l),i(a.value)}}}return i(Ce(e,{ignoreTag:!0,requiresOtherClause:!0})),[...n].sort().map(t=>({id:t,raw:t}))}function se(e,n){let i=new Map;for(let{id:t}of n)i.set(t,(i.get(t)??0)+1);return e.filter(({id:t})=>i.get(t)?(i.set(t,i.get(t)-1),!1):!0)}function tt(e,n,i){let t=i==="icu"||i==="auto"&&(et.test(e)||et.test(n)),r=[];for(let[l,a]of[["source",e],["target",n]])try{r.push(t?on(a):oe(a))}catch(h){return{code:"icu",side:l,detail:h.message}}let s=se(r[0],r[1]),c=se(r[1],r[0]);if(!s.length&&!c.length)return null;let o={code:"placeholder",syntax:t?"icu":"simple",missing:s.map(l=>l.raw),unexpected:c.map(l=>l.raw)};if(!t&&s.length===1&&c.length===1){let{offset:l,raw:a}=c[0],h=n.slice(0,l)+s[0].raw+n.slice(l+a.length),u=oe(h);!se(r[0],u).length&&!se(u,r[0]).length&&(o.suggestion=h)}return o}var it=["missing","extra","blank","type","placeholder","icu"],Ee=["auto","simple","icu"],D=class extends Error{constructor(n,i,t){super(n+" L"+i+" \u2014 "+t),this.side=n,this.line=i,this.detail=t}};function rt(e){return e.map(n=>"/"+String(n).replaceAll("~","~0").replaceAll("/","~1")).join("")}function nt(e,n){if(typeof e!="string")throw new TypeError("Pass JSON text for "+n);let i=[0];for(let l of e.matchAll(/\r\n?|\n/g))i.push(l.index+l[0].length);function t(l){let a=0,h=i.length;for(;a+1<h;){let u=a+h>>>1;i[u]<=l?a=u:h=u}return a+1}let r=[],s,c=e.replace(/^\uFEFF/," ");try{s=De(c,r,{disallowComments:!0,allowTrailingComma:!1})}catch{throw new D(n,1,"Invalid or deeply nested JSON")}if(r.length)throw new D(n,t(r[0].offset),Ue(r[0].error));if(s?.type!=="object")throw new D(n,1,"Expected a JSON object");try{JSON.parse(c)}catch{throw new D(n,1,"Invalid JSON")}function o(l,a,h=l.offset){let u={type:l.type,line:t(h),value:l.value};if(a.length>100)throw new D(n,u.line,"Maximum depth is 100");if(!l.children)return u;u.items=new Map;for(let[m,y]of l.children.entries()){let[B,H]=l.type==="array"?[m,y]:[y.children[0].value,y.children[1]];if(u.items.has(B))throw new D(n,t(y.offset),"Duplicate key "+rt([...a,B]));u.items.set(B,o(H,[...a,B],y.offset))}return u}return o(s,[])}function le(e,n,{syntax:i="auto"}={}){if(!Ee.includes(i))throw new TypeError("Unknown syntax "+i);let t=nt(e,"source"),r=nt(n,"target"),s=[],c=0;function o(l,a,h,u){function m(B,H={}){s.push({code:B,severity:B==="extra"?"warning":"error",path:h,pointer:rt(h),line:a?.line??u,sourceLine:l?.line??null,sourceType:l?.type,targetType:a?.type,...H})}if(!l)return m("extra");if(a&&l.type!==a.type)return c++,m("type");if(l.items?.size||a&&l.items){for(let[B,H]of l.items)o(H,a?.items.get(B),[...h,B],a?.line??u);if(a)for(let[B,H]of a.items)l.items.has(B)||o(null,H,[...h,B],a.line);return}if(c++,!a)return m("missing");if(l.type!=="string")return;if(l.value.trim()&&!a.value.trim())return m("blank");let y=tt(l.value,a.value,i);y&&m(y.code,y)}return o(t,r,[],1),{checked:c,issues:s}}function ae(e,n){for(let i of n){if(e==null||!Object.hasOwn(e,i))return;e=e[i]}return e}function st(e,n,i){let t=e.startsWith("\uFEFF")?"\uFEFF":"",r=e.slice(t.length),s=r.match(/\n([ \t]+)"/)?.[1]??"  ",c={insertSpaces:!s.includes("	"),tabSize:s.length,eol:r.includes(`\r
 `)?`\r
 `:`
-`},o=JSON.parse(r);for(let u of n){if(typeof u=="number"&&u>(o?.length??0))throw new Error("array-order");o=ae(o,[u])}let a=Ge(r,Fe(r,n,i,o===void 0||i===void 0?{formattingOptions:c}:{})),h=JSON.parse(a);if(i!==void 0&&ae(h,n)!==i)throw new Error("edit-failed");return t+a}var ln={lock:"M6 10h12v11H6z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3",help:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M9 9a3 3 0 1 1 4.5 2.6Q12 12.5 12 14 M12 17h.01",down:"M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5",csv:"M5 3h10l4 4v14H5z M14 3v6h5 M9 13h6M9 17h5",arrow:"M4 12h16m-6-6 6 6-6 6",up:"M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5",edit:"M14 5l5 5M4 20l5-1L21 7l-4-4L5 15z",braces:"M9 3c-6 0 0 9-6 9 6 0 0 9 6 9M15 3c6 0 0 9 6 9-6 0 0 9-6 9",ok:"M4 12l5 5L20 6",next:"m9 6 6 6-6 6",prev:"m15 6-6 6 6 6",close:"M6 6l12 12M6 18 18 6",search:"M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0 M15 15l6 6",undo:"M4 5v6h6 M4 11a8.5 8.5 0 1 1 2 8",globe:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M2 12h20 M12 2c-6 5-6 15 0 20 6-5 6-15 0-20",missing:"M4 4h16v16H4z M8 12h8 M12 8v8",blank:"M3 5h18v14H3z M8 15h8",extra:"M4 4h16v16H4z M8 12h8",type:"m9 6-6 6 6 6m6-12 6 6-6 6",icu:"M12 3 2 21h20ZM12 10v4M12 17h.01",bolt:"M13 2 4 14h7l-1 8 10-13h-8Z",trash:"M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15 M10 10v7m4-7v7"};function S(e,n=17){return'<svg aria-hidden="true" viewBox="0 0 24 24" width="'+n+'" height="'+n+'" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="'+ln[e]+'"/></svg>'}var ot=`{\r
-  "title": "\xC7eviri denetimi",\r
-  "help": "Nas\u0131l \xE7al\u0131\u015F\u0131r?",\r
-  "privacy": "Dosyalar cihaz\u0131nda kal\u0131r",\r
-  "sample": "\xD6rnek veri",\r
-  "reset": "\xD6rne\u011Fi y\xFCkle",\r
-  "source": "Kaynak",\r
-  "target": "\xC7eviri",\r
-  "change": "Dosya se\xE7",\r
-  "paste": "JSON d\xFCzenle veya yap\u0131\u015Ft\u0131r",\r
-  "report": "Rapor",\r
-  "download": "\xC7eviriyi indir",\r
-  "heading": "Bulgular",\r
-  "all": "T\xFCm\xFC",\r
-  "filter": "Bulgu t\xFCr\xFC",\r
-  "search": "Anahtar veya metin ara",\r
-  "keys": "anahtar denetlendi",\r
-  "issues": "hata",\r
-  "warnings": "uyar\u0131",\r
-  "undo": "Geri al",\r
-  "placeholder": "De\u011Fi\u015Fken uyu\u015Fmazl\u0131\u011F\u0131",\r
-  "missing": "Eksik anahtar",\r
-  "extra": "Fazladan anahtar",\r
-  "blank": "Bo\u015F \xE7eviri",\r
-  "icu": "ICU s\xF6zdizimi",\r
-  "type": "T\xFCr uyu\u015Fmazl\u0131\u011F\u0131",\r
-  "next": "Sonraki bulgu",\r
-  "prev": "\xD6nceki bulgu",\r
-  "line": "Sat\u0131r",\r
-  "expected": "Beklenen",\r
-  "found": "Fazladan",\r
-  "suggestion": "\xD6nerilen d\xFCzeltme",\r
-  "apply": "\xD6neriyi uygula",\r
-  "enter": "\xC7evirini yaz",\r
-  "save": "Kaydet",\r
-  "cancel": "Vazge\xE7",\r
-  "edit": "D\xFCzenle",\r
-  "remove": "Anahtar\u0131 kald\u0131r",\r
-  "confirm": "Bu anahtar ve alt\u0131ndaki t\xFCm de\u011Ferler kald\u0131r\u0131ls\u0131n m\u0131?",\r
-  "resetConfirm": "Mevcut dosyalar \xF6rneklerle de\u011Fi\u015Ftirilsin mi?",\r
-  "discard": "\u0130ndirilmemi\u015F de\u011Fi\u015Fiklikler kaybolacak. Devam edilsin mi?",\r
-  "absent": "Bu anahtar dosyada yok.",\r
-  "empty": "Bu de\u011Fer bo\u015F.",\r
-  "clean": "E\u015Fle\u015Fmeyen anahtar veya de\u011Fi\u015Fken bulunmad\u0131.",\r
-  "done": "Denetim tamamland\u0131",\r
-  "nothing": "E\u015Fle\u015Fen bulgu yok.",\r
-  "applied": "\xC7eviri g\xFCncellendi.",\r
-  "back": "Son de\u011Fi\u015Fiklik geri al\u0131nd\u0131.",\r
-  "load": "Dosyay\u0131 kullan",\r
-  "close": "Kapat",\r
-  "error": "Dosya okunamad\u0131.",\r
-  "order": "\xD6nce dizideki eksik \xF6nceki \xF6\u011Feleri ekle.",\r
-  "validate": "Ge\xE7erli bir JSON nesnesi gir.",\r
-  "note": "JSON dosyalar\u0131n\u0131 yukar\u0131daki alanlara s\xFCr\xFCkleyebilirsin.",\r
-  "about": "\xD6nce kaynak ve \xE7eviri dosyalar\u0131n\u0131 se\xE7 veya kalem simgesiyle JSON yap\u0131\u015Ft\u0131r. \u0130ki alan da dosya s\xFCr\xFCklemeyi destekler. Dosyalar taray\u0131c\u0131da i\u015Flenir.",\r
-  "guide": "Bir bulgu se\xE7. De\u011Fi\u015Fken adlar\u0131n\u0131 koruyarak \xE7eviriyi d\xFCzenle. \xD6neriler yaln\u0131zca tek bir de\u011Fi\u015Fkeni de\u011Fi\u015Ftirir. Anlam\u0131 kendin kontrol et.",\r
-  "exportHelp": "\xC7eviriyi indir ile yeni bir kopya kaydet. Rapor d\xFC\u011Fmesi bulgular\u0131 JSON olarak indirir. Sekmeyi kapat\u0131rsan d\xFCzenlemeler silinir.",\r
-  "format": "Mesaj bi\xE7imi",\r
-  "auto": "Otomatik",\r
-  "simple": "Basit",\r
-  "limit": "Taray\u0131c\u0131da dosya ba\u015F\u0131na en fazla 5 MB kullan. Daha b\xFCy\xFCk dosyalar i\xE7in CLI s\xFCr\xFCm\xFCn\xFC \xE7al\u0131\u015Ft\u0131r.",\r
-  "licenses": "Lisanslar"\r
-}\r
-`;var lt=`{\r
-  "title": "Translation review",\r
-  "help": "How it works",\r
-  "privacy": "Files stay on your device",\r
-  "sample": "Sample data",\r
-  "reset": "Load sample",\r
-  "source": "Source",\r
-  "target": "Translation",\r
-  "change": "Choose file",\r
-  "paste": "Edit or paste JSON",\r
-  "report": "Report",\r
-  "download": "Download translation",\r
-  "heading": "Findings",\r
-  "all": "All",\r
-  "filter": "Finding type",\r
-  "search": "Search keys or text",\r
-  "keys": "keys checked",\r
-  "issues": "errors",\r
-  "warnings": "warnings",\r
-  "undo": "Undo",\r
-  "placeholder": "Variable mismatch",\r
-  "missing": "Missing key",\r
-  "extra": "Extra key",\r
-  "blank": "Empty translation",\r
-  "icu": "ICU syntax",\r
-  "type": "Type mismatch",\r
-  "next": "Next finding",\r
-  "prev": "Previous finding",\r
-  "line": "Line",\r
-  "expected": "Expected",\r
-  "found": "Unexpected",\r
-  "suggestion": "Suggested change",\r
-  "apply": "Apply suggestion",\r
-  "enter": "Enter translation",\r
-  "save": "Save",\r
-  "cancel": "Cancel",\r
-  "edit": "Edit",\r
-  "remove": "Remove key",\r
-  "confirm": "Remove this key and all its children?",\r
-  "resetConfirm": "Replace the current files with sample data?",\r
-  "discard": "Unsaved changes will be lost. Continue?",\r
-  "absent": "This key is absent.",\r
-  "empty": "This value is empty.",\r
-  "clean": "No key or variable mismatches found.",\r
-  "done": "Review complete",\r
-  "nothing": "No matching findings.",\r
-  "applied": "Translation updated.",\r
-  "back": "Last change undone.",\r
-  "load": "Use file",\r
-  "close": "Close",\r
-  "error": "Could not read file.",\r
-  "order": "Add earlier missing array items first.",\r
-  "validate": "Enter a valid JSON object.",\r
-  "note": "Drop JSON files onto the file areas above.",\r
-  "about": "Select a source and a translation, or use the pencil to paste JSON. Both file areas accept drops. Processing stays in this browser.",\r
-  "guide": "Select a finding. Edit the translation while keeping variable names intact. Suggestions only replace a single variable. Check the meaning yourself.",\r
-  "exportHelp": "Download translation saves a new copy. Report exports findings as JSON. Closing this tab discards your edits.",\r
-  "format": "Message format",\r
-  "auto": "Automatic",\r
-  "simple": "Simple",\r
-  "limit": "Use up to 5 MB per file in the browser. For larger files use the CLI.",\r
-  "licenses": "Licenses"\r
-}\r
-`;var Be=`{\r
-  "booking": {\r
-    "confirmed": "Your flight to {{city}} is confirmed, {{name}}.",\r
-    "reference": "Booking code: {{code}}",\r
-    "cancel": "Cancel booking",\r
-    "seats": "Choose your seats",\r
-    "checkIn": "Check in"\r
-  },\r
-  "flight": {\r
-    "departure": "Departs at {time}",\r
-    "gate": "Gate {gate}",\r
-    "luggage": "{count, plural, one {# bag} other {# bags}}",\r
-    "duration": "%d hours",\r
-    "arrival": "Arrival"\r
-  },\r
-  "payment": {\r
-    "total": "Total",\r
-    "receipt": "Download receipt",\r
-    "retry": "Try again"\r
-  },\r
-  "profile": {\r
-    "signIn": "Sign in",\r
-    "signOut": "Sign out",\r
-    "language": "Language",\r
-    "email": "Email address",\r
-    "display": "Display name"\r
-  }\r
-}\r
-`;var W=`{\r
-  "booking": {\r
-    "confirmed": "{{name}}, {{\u015Fehir}} u\xE7u\u015Fun onayland\u0131.",\r
-    "reference": "Rezervasyon kodu: {{code}}",\r
-    "cancel": "Rezervasyonu iptal et",\r
-    "checkIn": "Check-in yap"\r
-  },\r
-  "flight": {\r
-    "departure": "Kalk\u0131\u015F saati {time}",\r
-    "gate": "Kap\u0131",\r
-    "luggage": "{count, plural, other {# par\xE7a bagaj}}",\r
-    "duration": "%d saat",\r
-    "arrival": "Var\u0131\u015F"\r
-  },\r
-  "payment": {\r
-    "total": "Toplam",\r
-    "receipt": "",\r
-    "retry": "Tekrar dene"\r
-  },\r
-  "profile": {\r
-    "signIn": "Giri\u015F yap",\r
-    "signOut": "\xC7\u0131k\u0131\u015F yap",\r
-    "language": "Dil",\r
-    "email": "E-posta adresi",\r
-    "display": "G\xF6r\xFCnen ad",\r
-    "legacy": "Eski profil"\r
-  }\r
-}\r
+`},o=JSON.parse(r);for(let u of n){if(typeof u=="number"&&u>(o?.length??0))throw new Error("array-order");o=ae(o,[u])}let a=Ge(r,Fe(r,n,i,o===void 0||i===void 0?{formattingOptions:c}:{})),h=JSON.parse(a);if(i!==void 0&&ae(h,n)!==i)throw new Error("edit-failed");return t+a}var ln={lock:"M6 10h12v11H6z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3",help:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M9 9a3 3 0 1 1 4.5 2.6Q12 12.5 12 14 M12 17h.01",down:"M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5",csv:"M5 3h10l4 4v14H5z M14 3v6h5 M9 13h6M9 17h5",arrow:"M4 12h16m-6-6 6 6-6 6",up:"M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5",edit:"M14 5l5 5M4 20l5-1L21 7l-4-4L5 15z",braces:"M9 3c-6 0 0 9-6 9 6 0 0 9 6 9M15 3c6 0 0 9 6 9-6 0 0 9-6 9",ok:"M4 12l5 5L20 6",next:"m9 6 6 6-6 6",prev:"m15 6-6 6 6 6",close:"M6 6l12 12M6 18 18 6",search:"M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0 M15 15l6 6",undo:"M4 5v6h6 M4 11a8.5 8.5 0 1 1 2 8",globe:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M2 12h20 M12 2c-6 5-6 15 0 20 6-5 6-15 0-20",missing:"M4 4h16v16H4z M8 12h8 M12 8v8",blank:"M3 5h18v14H3z M8 15h8",extra:"M4 4h16v16H4z M8 12h8",type:"m9 6-6 6 6 6m6-12 6 6-6 6",icu:"M12 3 2 21h20ZM12 10v4M12 17h.01",bolt:"M13 2 4 14h7l-1 8 10-13h-8Z",trash:"M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15 M10 10v7m4-7v7"};function S(e,n=17){return'<svg aria-hidden="true" viewBox="0 0 24 24" width="'+n+'" height="'+n+'" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="'+ln[e]+'"/></svg>'}var ot=`{
+  "title": "\xC7eviri denetimi",
+  "help": "Nas\u0131l \xE7al\u0131\u015F\u0131r?",
+  "privacy": "Dosyalar cihaz\u0131nda kal\u0131r",
+  "sample": "\xD6rnek veri",
+  "reset": "\xD6rne\u011Fi y\xFCkle",
+  "source": "Kaynak",
+  "target": "\xC7eviri",
+  "change": "Dosya se\xE7",
+  "paste": "JSON d\xFCzenle veya yap\u0131\u015Ft\u0131r",
+  "report": "Rapor",
+  "download": "\xC7eviriyi indir",
+  "heading": "Bulgular",
+  "all": "T\xFCm\xFC",
+  "filter": "Bulgu t\xFCr\xFC",
+  "search": "Anahtar veya metin ara",
+  "keys": "anahtar denetlendi",
+  "issues": "hata",
+  "warnings": "uyar\u0131",
+  "undo": "Geri al",
+  "placeholder": "De\u011Fi\u015Fken uyu\u015Fmazl\u0131\u011F\u0131",
+  "missing": "Eksik anahtar",
+  "extra": "Fazladan anahtar",
+  "blank": "Bo\u015F \xE7eviri",
+  "icu": "ICU s\xF6zdizimi",
+  "type": "T\xFCr uyu\u015Fmazl\u0131\u011F\u0131",
+  "next": "Sonraki bulgu",
+  "prev": "\xD6nceki bulgu",
+  "line": "Sat\u0131r",
+  "expected": "Beklenen",
+  "found": "Fazladan",
+  "suggestion": "\xD6nerilen d\xFCzeltme",
+  "apply": "\xD6neriyi uygula",
+  "enter": "\xC7evirini yaz",
+  "save": "Kaydet",
+  "cancel": "Vazge\xE7",
+  "edit": "D\xFCzenle",
+  "remove": "Anahtar\u0131 kald\u0131r",
+  "confirm": "Bu anahtar ve alt\u0131ndaki t\xFCm de\u011Ferler kald\u0131r\u0131ls\u0131n m\u0131?",
+  "resetConfirm": "Mevcut dosyalar \xF6rneklerle de\u011Fi\u015Ftirilsin mi?",
+  "discard": "\u0130ndirilmemi\u015F de\u011Fi\u015Fiklikler kaybolacak. Devam edilsin mi?",
+  "absent": "Bu anahtar dosyada yok.",
+  "empty": "Bu de\u011Fer bo\u015F.",
+  "clean": "E\u015Fle\u015Fmeyen anahtar veya de\u011Fi\u015Fken bulunmad\u0131.",
+  "done": "Denetim tamamland\u0131",
+  "nothing": "E\u015Fle\u015Fen bulgu yok.",
+  "applied": "\xC7eviri g\xFCncellendi.",
+  "back": "Son de\u011Fi\u015Fiklik geri al\u0131nd\u0131.",
+  "load": "Dosyay\u0131 kullan",
+  "close": "Kapat",
+  "error": "Dosya okunamad\u0131.",
+  "order": "\xD6nce dizideki eksik \xF6nceki \xF6\u011Feleri ekle.",
+  "validate": "Ge\xE7erli bir JSON nesnesi gir.",
+  "note": "JSON dosyalar\u0131n\u0131 yukar\u0131daki alanlara s\xFCr\xFCkleyebilirsin.",
+  "about": "\xD6nce kaynak ve \xE7eviri dosyalar\u0131n\u0131 se\xE7 veya kalem simgesiyle JSON yap\u0131\u015Ft\u0131r. \u0130ki alan da dosya s\xFCr\xFCklemeyi destekler. Dosyalar taray\u0131c\u0131da i\u015Flenir.",
+  "guide": "Bir bulgu se\xE7. De\u011Fi\u015Fken adlar\u0131n\u0131 koruyarak \xE7eviriyi d\xFCzenle. \xD6neriler yaln\u0131zca tek bir de\u011Fi\u015Fkeni de\u011Fi\u015Ftirir. Anlam\u0131 kendin kontrol et.",
+  "exportHelp": "\xC7eviriyi indir ile yeni bir kopya kaydet. Rapor d\xFC\u011Fmesi bulgular\u0131 JSON olarak indirir. Sekmeyi kapat\u0131rsan d\xFCzenlemeler silinir.",
+  "format": "Mesaj bi\xE7imi",
+  "auto": "Otomatik",
+  "simple": "Basit",
+  "limit": "Taray\u0131c\u0131da dosya ba\u015F\u0131na en fazla 5 MB kullan. Daha b\xFCy\xFCk dosyalar i\xE7in CLI s\xFCr\xFCm\xFCn\xFC \xE7al\u0131\u015Ft\u0131r.",
+  "licenses": "Lisanslar"
+}
+`;var lt=`{
+  "title": "Translation review",
+  "help": "How it works",
+  "privacy": "Files stay on your device",
+  "sample": "Sample data",
+  "reset": "Load sample",
+  "source": "Source",
+  "target": "Translation",
+  "change": "Choose file",
+  "paste": "Edit or paste JSON",
+  "report": "Report",
+  "download": "Download translation",
+  "heading": "Findings",
+  "all": "All",
+  "filter": "Finding type",
+  "search": "Search keys or text",
+  "keys": "keys checked",
+  "issues": "errors",
+  "warnings": "warnings",
+  "undo": "Undo",
+  "placeholder": "Variable mismatch",
+  "missing": "Missing key",
+  "extra": "Extra key",
+  "blank": "Empty translation",
+  "icu": "ICU syntax",
+  "type": "Type mismatch",
+  "next": "Next finding",
+  "prev": "Previous finding",
+  "line": "Line",
+  "expected": "Expected",
+  "found": "Unexpected",
+  "suggestion": "Suggested change",
+  "apply": "Apply suggestion",
+  "enter": "Enter translation",
+  "save": "Save",
+  "cancel": "Cancel",
+  "edit": "Edit",
+  "remove": "Remove key",
+  "confirm": "Remove this key and all its children?",
+  "resetConfirm": "Replace the current files with sample data?",
+  "discard": "Unsaved changes will be lost. Continue?",
+  "absent": "This key is absent.",
+  "empty": "This value is empty.",
+  "clean": "No key or variable mismatches found.",
+  "done": "Review complete",
+  "nothing": "No matching findings.",
+  "applied": "Translation updated.",
+  "back": "Last change undone.",
+  "load": "Use file",
+  "close": "Close",
+  "error": "Could not read file.",
+  "order": "Add earlier missing array items first.",
+  "validate": "Enter a valid JSON object.",
+  "note": "Drop JSON files onto the file areas above.",
+  "about": "Select a source and a translation, or use the pencil to paste JSON. Both file areas accept drops. Processing stays in this browser.",
+  "guide": "Select a finding. Edit the translation while keeping variable names intact. Suggestions only replace a single variable. Check the meaning yourself.",
+  "exportHelp": "Download translation saves a new copy. Report exports findings as JSON. Closing this tab discards your edits.",
+  "format": "Message format",
+  "auto": "Automatic",
+  "simple": "Simple",
+  "limit": "Use up to 5 MB per file in the browser. For larger files use the CLI.",
+  "licenses": "Licenses"
+}
+`;var Be=`{
+  "booking": {
+    "confirmed": "Your flight to {{city}} is confirmed, {{name}}.",
+    "reference": "Booking code: {{code}}",
+    "cancel": "Cancel booking",
+    "seats": "Choose your seats",
+    "checkIn": "Check in"
+  },
+  "flight": {
+    "departure": "Departs at {time}",
+    "gate": "Gate {gate}",
+    "luggage": "{count, plural, one {# bag} other {# bags}}",
+    "duration": "%d hours",
+    "arrival": "Arrival"
+  },
+  "payment": {
+    "total": "Total",
+    "receipt": "Download receipt",
+    "retry": "Try again"
+  },
+  "profile": {
+    "signIn": "Sign in",
+    "signOut": "Sign out",
+    "language": "Language",
+    "email": "Email address",
+    "display": "Display name"
+  }
+}
+`;var W=`{
+  "booking": {
+    "confirmed": "{{name}}, {{\u015Fehir}} u\xE7u\u015Fun onayland\u0131.",
+    "reference": "Rezervasyon kodu: {{code}}",
+    "cancel": "Rezervasyonu iptal et",
+    "checkIn": "Check-in yap"
+  },
+  "flight": {
+    "departure": "Kalk\u0131\u015F saati {time}",
+    "gate": "Kap\u0131",
+    "luggage": "{count, plural, other {# par\xE7a bagaj}}",
+    "duration": "%d saat",
+    "arrival": "Var\u0131\u015F"
+  },
+  "payment": {
+    "total": "Toplam",
+    "receipt": "",
+    "retry": "Tekrar dene"
+  },
+  "profile": {
+    "signIn": "Giri\u015F yap",
+    "signOut": "\xC7\u0131k\u0131\u015F yap",
+    "language": "Dil",
+    "email": "E-posta adresi",
+    "display": "G\xF6r\xFCnen ad",
+    "legacy": "Eski profil"
+  }
+}
 `;var fn=[JSON.parse(ot),JSON.parse(lt)],f=e=>document.getElementById(e),_=(e,n)=>{f(e).innerHTML=n},P=e=>String(e).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;"),U=0,g=e=>fn[U][e],A={source:{name:"en.json",text:Be},target:{name:"tr.json",text:W}},at=e=>JSON.parse(e.replace(/^\uFEFF/,"")),I,ut,x,O,ce=!0,Z="auto",G=[],C=W,ct,He=e=>e.path.map(n=>String(n).replaceAll("\\","\\\\").replaceAll(".","\\.")).join(".")||'""',he=(e,n)=>ae(ut[e],n.path),we=e=>typeof e=="string"?e:JSON.stringify(e),ft=e=>e==="placeholder"?"braces":e;function ue(e){f("toast").textContent=e,clearTimeout(ct),ct=setTimeout(()=>{f("toast").textContent=""},3200)}function Ae(e,n,i){f(e).title=i,f(e).setAttribute("aria-label",i),_(e,S(n))}function ve(e,n){f("modalTitle").textContent=e,_("body",n),f("modal").showModal()}function pt(e,n){let i=URL.createObjectURL(new Blob([n],{type:"application/json"})),t=document.createElement("a");t.href=i,t.download=e,t.click(),setTimeout(()=>URL.revokeObjectURL(i),4e3)}function gt(e,n,i){if(new Blob([n]).size>5e6)throw new Error(g("limit"));if(le(e==="source"?n:A.source.text,e==="target"?n:A.target.text,{syntax:Z}),e==="target"){if(C!==A.target.text&&!confirm(g("discard")))return!1;G=[],C=n}return A[e]={text:n,name:i},ce=!1,Se(),j(),!0}function mt(e){let n=A[e];ve(g(e)+" \xB7 "+n.name,'<textarea aria-label="JSON" id="raw" spellcheck="false"></textarea><p role="alert" id="invalid"></p><div class="row"><button id="browse" class="border">'+S("up")+g("change")+'</button><div class="spacer"></div><button class="primary" id="use">'+g("load")+"</button></div>"),f("raw").value=n.text,f("raw").focus(),f("raw").select(),f("browse").onclick=()=>f(e+"File").click(),f("use").onclick=()=>{try{gt(e,f("raw").value,e+".json")&&f("modal").close()}catch(i){f("invalid").textContent=g("validate")+" "+i.message}}}function pn(e){let n=A[e];_(e,'<span class="file-icon">'+S("braces",24)+'</span><div class="file-info"><div class="label">'+g(e)+'</div><strong dir="auto">'+P(n.name)+'</strong></div><button class="square" id="'+e+'Paste"></button><button class="border" id="'+e+'Pick">'+S("up")+g("change")+'</button><input type="file" accept=".json,application/json" hidden id="'+e+'File">'),Ae(e+"Paste","edit",g("paste")+" \xB7 "+g(e)),f(e+"Paste").onclick=()=>mt(e),f(e+"Pick").onclick=()=>f(e+"File").click();async function i(t){if(t)try{if(t.size>5e6)throw new Error(g("limit"));let r=new TextDecoder("utf-8",{fatal:!0}).decode(await t.arrayBuffer());gt(e,r,t.name)&&f("modal").open&&f("modal").close()}catch(r){let s=g("error")+" "+r.message;f("modal").open&&f("invalid")?f("invalid").textContent=s:ue(s)}}f(e+"File").onchange=t=>i(t.target.files[0]),f(e).ondragover=t=>{t.preventDefault(),f(e).classList.add("drop")},f(e).ondragleave=()=>f(e).classList.remove("drop"),f(e).ondrop=t=>{t.preventDefault(),f(e).classList.remove("drop"),i(t.dataTransfer.files[0])}}function Se(){f("search").value="",f("filter").value="all",x=null,f("list").scrollTop=0}function j(){document.documentElement.lang=U?"en":"tr",document.title="DizeLint \xB7 "+g("title");for(let r of["title","sample","heading","note"])f(r).textContent=g(r);f("sample").hidden=!ce,f("reset").hidden=ce&&A.target.text===W,f("lang").innerHTML=S("globe")+(U?"TR":"EN"),f("lang").title=U?"T\xFCrk\xE7e":"English";for(let[r,s]of Object.entries({reset:"undo",help:"help",privacy:"lock",report:"csv",download:"down"}))_(r,S(s)+g(r));f("licenses").textContent="DizeLint 0.1.0 \xB7 "+g("licenses"),Ae("close","close",g("close")),_("flow",S("arrow",20)),reset.setAttribute("aria-label",g("reset")),reset.title=g("reset");for(let r of["source","target"])pn(r);I=le(A.source.text,A.target.text,{syntax:Z}),ut={source:at(A.source.text),target:at(A.target.text)};let e=I.issues.filter(r=>r.severity==="error").length,n=I.issues.length-e;_("summary","<span>"+I.checked+" "+g("keys")+'</span><span class="stat err">'+e+" "+(e===1&&U?"error":g("issues"))+'</span><span class="stat warn">'+n+" "+(n===1&&U?"warning":g("warnings"))+'</span><div class="spacer"></div><button id="undo" class="quiet" '+(G.length?"":"disabled")+">"+S("undo")+g("undo")+'</button><label class="format"><span>'+g("format")+'</span><select id="syntax" aria-label="'+g("format")+'">'+Ee.map(r=>'<option value="'+r+'">'+(r==="icu"?"ICU":g(r))+"</option>").join("")+"</select></label>"),f("syntax").value=Z,f("syntax").onchange=r=>{Z=r.target.value,Se(),j()},f("undo").onclick=()=>{let r=G.pop();A.target.text=r.text,x=r.active,j(),ue(g("back"))};let i=f("filter").value,t=new Set(I.issues.map(r=>r.code));_("filter",["all",...it.filter(r=>t.has(r))].map(r=>'<option value="'+r+'">'+g(r)+"</option>").join("")),f("filter").setAttribute("aria-label",g("filter")),f("filter").value=t.has(i)?i:"all",f("search").placeholder=g("search"),f("search").setAttribute("aria-label",g("search")),dt()}function dt(){let e=f("search").value.trim().toLowerCase(),n=f("filter").value;O=I.issues.filter(i=>(n==="all"||i.code===n)&&(!e||[He(i),i.pointer,we(he("source",i)),we(he("target",i))].some(t=>t?.toLowerCase().includes(e)))),O.some(i=>i.pointer===x)||(x=O[0]?.pointer),f("count").textContent=O.length,_("list",O.map((i,t)=>'<button class="item '+i.code+'" data-index="'+t+'" aria-pressed="'+(i.pointer===x)+'"><span class="glyph">'+S(ft(i.code),18)+'</span><span class="item-name"><code>'+P(He(i))+"</code><small>"+g(i.code)+"</small></span>"+S("next",15)+"</button>").join("")||"<p>"+(I.issues.length?g("nothing"):g("done"))+"</p>"),Le()}function bt(e){if(!O.length)return;let n=(e+O.length)%O.length;x=O[n].pointer;for(let r of f("list").children)r.setAttribute("aria-pressed",r.dataset.index===String(n)?"true":"false");let i=f("list").children[n],t=f("list");i.offsetTop<t.scrollTop&&(t.scrollTop=i.offsetTop),i.offsetTop+i.offsetHeight>t.scrollTop+t.clientHeight&&(t.scrollTop=i.offsetTop+i.offsetHeight-t.clientHeight),Le()}function ht(e,n,i){if(e===void 0||!e.trim())return"<em>"+g(e===void 0?"absent":"empty")+"</em>";let t="",r=0,s=[...n??[]];for(let{raw:c,offset:o}of oe(e)){let l=s.indexOf(c),a=l<0?"":i;l>=0&&s.splice(l,1),t+=P(e.slice(r,o))+'<mark class="'+a+'">'+P(c)+"</mark>",r=o+c.length}return t+P(e.slice(r))}function Te(e,n){try{let i=st(A.target.text,e.path,n);le(A.source.text,i,{syntax:Z}),G.push({text:A.target.text,active:x}),G.length>12&&G.shift(),A.target.text=i,x=O[O.indexOf(e)+1]?.pointer??e.pointer,j(),ue(g("applied"))}catch(i){ue(i.message==="array-order"?g("order"):i.message)}}function Le(){let e=O.find(a=>a.pointer===x);if(!e){_("detail",'<div class="empty">'+S(I.issues.length?"search":"ok",36)+"<h2>"+(I.issues.length?g("nothing"):g("done"))+"</h2>"+(I.issues.length?"":g("clean"))+"</div>");return}let n=O.indexOf(e);function i(a){let h=a==="source"?e.sourceLine:e.targetType?e.line:null;return'<div class="sentence"><div class="label">'+g(a)+"<span>"+P(A[a].name)+(h?" \xB7 "+g("line")+" "+h:"")+'</span></div><div class="phrase" dir="auto">'+ht(we(he(a,e)),a==="source"?e.missing:e.unexpected,a)+"</div></div>"}let t=e.suggestion!==void 0,r=e.side??"target",s=e.code!=="extra"&&e.sourceType==="string"&&e.code!=="type"&&r==="target",c="";e.code==="placeholder"&&!t?(e.missing.length&&(c+=g("expected")+" <code>"+P(e.missing.join(", "))+"</code> "),e.unexpected.length&&(c+=g("found")+" <code>"+P(e.unexpected.join(", "))+"</code>")):e.code==="icu"?c=g(r)+" \xB7 "+P(e.detail):e.code==="type"&&(c=g("expected")+" <code>"+e.sourceType+"</code>"),_("detail",'<div class="row detail-head"><span class="pill '+e.code+'">'+S(ft(e.code),16)+g(e.code)+'</span><div class="spacer"></div><span class="pager">'+(n+1)+" / "+O.length+'</span><button class="square" id="prev"></button><button class="square" id="next"></button></div><h2 class="key">'+P(He(e))+"</h2>"+i("source")+i("target")+'<div id="action">'+(c?'<div class="hint">'+c+"</div>":"")+"</div>");for(let a of["prev","next"])Ae(a,a,g(a)),f(a).disabled=O.length===1,f(a).onclick=()=>{bt(n+(a==="next"?1:-1)),f(a).focus({preventScroll:!0})};let o=f("action");function l(){o.querySelector(".proposal")?.remove(),o.insertAdjacentHTML("beforeend",'<label class="label" for="draft">'+g("enter")+'</label><textarea id="draft" dir="auto"></textarea><div class="row"><div class="spacer"></div><button class="quiet" id="cancel">'+g("cancel")+'</button><button class="primary" id="save">'+S("ok")+g("save")+"</button></div>"),f("draft").value=e.suggestion??he("target",e)??"",f("save").onclick=()=>Te(e,f("draft").value),f("cancel").onclick=Le,f("draft").focus()}t?(_("action",'<div class="proposal"><div class="label">'+S("bolt")+g("suggestion")+'</div><div class="phrase" dir="auto">'+ht(e.suggestion,e.missing,"source")+'</div><div class="row"><div class="spacer"></div><button class="quiet" id="edit">'+S("edit")+g("edit")+'</button><button class="primary" id="apply">'+S("ok")+g("apply")+"</button></div></div>"),f("apply").onclick=()=>Te(e,e.suggestion),f("edit").onclick=l):e.code==="extra"?(_("action",'<button class="border" id="remove">'+S("trash")+g("remove")+"</button>"),f("remove").onclick=()=>{confirm(g("confirm"))&&Te(e,void 0)}):s?(o.insertAdjacentHTML("beforeend",'<button class="border proposal" id="edit">'+S("edit")+g("enter")+"</button>"),f("edit").onclick=l):(o.insertAdjacentHTML("beforeend",'<button class="border" id="fix">'+S("edit")+g("paste")+"</button>"),f("fix").onclick=()=>mt(r))}f("searchBox").insertAdjacentHTML("afterbegin",S("search"));f("search").oninput=f("filter").onchange=()=>{f("list").scrollTop=0,dt()};f("list").onclick=e=>{let n=e.target.closest("[data-index]");n&&(bt(Number(n.dataset.index)),matchMedia("(max-width: 780px)").matches&&f("detail").scrollIntoView({block:"start"}))};f("lang").onclick=()=>{U=1-U,j()};f("close").onclick=()=>f("modal").close();f("help").onclick=()=>ve(g("help"),["about","guide","exportHelp","limit"].map(e=>"<p>"+g(e)+"</p>").join(""));f("licenses").onclick=()=>ve(g("licenses"),f("credits").innerHTML);f("report").onclick=()=>pt("dizelint-report.json",JSON.stringify([{source:A.source.name,target:A.target.name,...I}],null,2));f("download").onclick=()=>{pt(A.target.name.replace(/\.json$/i,"")+".checked.json",A.target.text),C=A.target.text};f("reset").onclick=()=>{confirm(g("resetConfirm"))&&(A.source={name:"en.json",text:Be},A.target={name:"tr.json",text:W},ce=!0,Z="auto",G=[],C=W,Se(),j())};window.addEventListener("beforeunload",e=>{C!==A.target.text&&(e.preventDefault(),e.returnValue=!0)});j();})();
 </script>
 </body></html>
