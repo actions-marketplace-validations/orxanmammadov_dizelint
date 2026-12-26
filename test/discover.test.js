@@ -95,6 +95,7 @@ test('action checks a folder', t => {
 });
 test('possible source languages and progress', () => {
   assert.deepEqual(languagesIn(['l/tr.json', 'l/en_US.json', 'l/en.json', 'l/index.json', 'k/pt-BR/x.json']), ['en', 'en-us', 'pt-br', 'tr']);
+  assert.deepEqual(languagesIn(['l/app_en.arb', 'l/app_pt_BR.arb', 'l/intl_tr.json']), ['en', 'pt-br', 'tr']);
   const of = (a, b) => progress(check(JSON.stringify(a), JSON.stringify(b), { locale: 'ru' }));
   assert.deepEqual(of({ a: 'x', b: '{n}', c: { d: 'y', e: 'z' } }, { a: 'x', b: '{m}', f: 'extra' }), { ready: 1, checked: 4 });
   assert.deepEqual(of({ d_one: '{{count}} d', d_other: '{{count}} d' }, { d_one: '{{count}}', d_few: 'нет', d_other: '{{count}}' }), { ready: 2, checked: 2 });
