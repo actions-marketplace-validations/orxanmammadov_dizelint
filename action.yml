@@ -19,7 +19,7 @@ inputs:
     description: Message format (auto, icu, simple, laravel)
     default: auto
   coverage:
-    description: Fail on missing translations and warn on extra keys
+    description: Fail on missing translations and warn on extra keys and untranslated text
     default: 'false'
   copied:
     description: Warn when an ICU branch still contains source wording

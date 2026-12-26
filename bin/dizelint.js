@@ -39,7 +39,7 @@ function describe(issue) {
   if (issue.code === 'plural') return 'this language also needs the "' + issue.category + '" form';
   if (issue.code === 'type') return 'expected ' + issue.sourceType + ', found ' + issue.targetType;
   if (issue.code === 'icu') return issue.side + ' — ' + issue.detail;
-  return { blank: 'empty translation', missing: 'key absent from target', extra: 'key absent from source' }[issue.code];
+  return { blank: 'empty translation', untranslated: 'same text as the source', missing: 'key absent from target', extra: 'key absent from source' }[issue.code];
 }
 
 // Line numbers move when an unrelated key is added. Keep the actual token
@@ -132,7 +132,8 @@ function run() {
     // One unreadable file must not hide the findings in the others.
     try {
       if (loaded !== source) { base = read(source); loaded = source; }
-      const options = { format: formatFor(source, target), syntax: values.syntax, locale: localeOf(values.locale ?? locale ?? target) };
+      const options = { format: formatFor(source, target), syntax: values.syntax, sourceLocale: localeOf(source),
+        locale: localeOf(values.locale ?? locale ?? target) };
       const result = check(base, absent ? EMPTY[options.format] : read(target), options);
       const found = absent ? [absentFile] : result.issues;
       const issues = found.filter(i => selected.includes(i.code) && !previous.has(identity(source, target, i)));

@@ -54,7 +54,7 @@
   "order": "Önce dizideki eksik önceki öğeleri ekle.",
   "validate": "Geçerli bir JSON nesnesi gir.",
   "note": "Bütün dilleri denetlemek için bir klasör veya birkaç JSON dosyası bırak.",
-  "about": "Kaynak ve çeviri dosyalarını seç veya kalem simgesiyle JSON yapıştır. Bir klasör açarsan ya da bırakırsan içindeki bütün diller birlikte denetlenir. Tarayıcın buna yükleme diyebilir, ancak dosyalar cihazında kalır. Yüzde, hatasız çevirisi bulunan kaynak iletilerin oranıdır. Çevirinin anlamını değerlendirmez.",
+  "about": "Kaynak ve çeviri dosyalarını seç veya kalem simgesiyle JSON yapıştır. Bir klasör açarsan ya da bırakırsan içindeki bütün diller birlikte denetlenir. Tarayıcın buna yükleme diyebilir, ancak dosyalar cihazında kalır. Yüzde, hatasız ve kaynaktan farklı çevirisi bulunan iletilerin oranıdır. Kısa etiketler ve adlar aynı kalabilir. Çevirinin anlamını değerlendirmez.",
   "guide": "Bir bulgu seç. Değişken adlarını koruyarak çeviriyi düzenle. Öneriler yalnızca tek bir değişkeni değiştirir. Anlamı kendin kontrol et.",
   "exportHelp": "Çeviriyi indir ile yeni bir kopya kaydet. Rapor düğmesi bulguları JSON olarak indirir. Sekmeyi kapatırsan düzenlemeler silinir.",
   "format": "Mesaj biçimi",
@@ -71,5 +71,8 @@
   "changed": "Henüz indirilmedi",
   "checking": "Denetleniyor",
   "noPairs": "Çevirileriyle eşleşen bir kaynak dosya bulunamadı. Adlar en.json ve tr.json ya da en/app.json ve tr/app.json gibi olmalı.",
-  "dropFailed": "Tarayıcı bırakılan klasörü okuyamadı. Bunun yerine Klasör aç düğmesini kullan."
+  "dropFailed": "Tarayıcı bırakılan klasörü okuyamadı. Bunun yerine Klasör aç düğmesini kullan.",
+  "untranslated": "Çevrilmemiş metin",
+  "copies": "çevrilmemiş",
+  "sameText": "Bu metin kaynakla aynı. Bilerek böyle bırakıldıysa değiştirme."
 }

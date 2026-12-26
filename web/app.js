@@ -62,7 +62,8 @@ function download(name, content) {
 
 function analyse(pair) {
   try {
-    pair.result = check(pair.source.text, pair.target.text, { syntax, locale: localeOf(pair.locale ?? pair.target.name) });
+    pair.result = check(pair.source.text, pair.target.text, { syntax,
+      sourceLocale: localeOf(pair.source.name), locale: localeOf(pair.locale ?? pair.target.name) });
     pair.error = null;
   } catch (error) {
     // An unreadable translation still counts as work to do.
@@ -193,11 +194,12 @@ function renderLanguages() {
   if (pairs.length < 2) return;
   const groups = new Map();
   for (const pair of pairs) {
-    if (!groups.has(pair.locale)) groups.set(pair.locale, { ready: 0, checked: 0, errors: 0, unreadable: false, changed: false });
+    if (!groups.has(pair.locale)) groups.set(pair.locale, { ready: 0, checked: 0, errors: 0, copies: 0, unreadable: false, changed: false });
     const group = groups.get(pair.locale), { ready, checked } = progress(pair.result);
     if (!pair.error) group.ready += ready;
     group.checked += checked;
     group.errors += pair.result.issues.filter(i => i.severity === 'error').length;
+    group.copies += pair.result.issues.filter(i => i.code === 'untranslated').length;
     group.unreadable ||= !!pair.error;
     group.changed ||= pair.target.text !== pair.target.saved;
   }
@@ -211,7 +213,8 @@ function renderLanguages() {
     '" data-code="' + esc(card.code) + '" aria-pressed="' + (card.code === files.locale) + '">' +
     '<span class="card-top"><strong>' + esc(card.name) + '</strong>' + (card.changed ? '<i title="' + t('changed') + '" aria-label="' + t('changed') + '"></i>' : '') +
     '<b>' + card.percent + '%</b></span><span class="bar-track"><span style="width:' + card.percent + '%"></span></span>' +
-    '<small>' + esc(card.code) + ' · ' + (card.unreadable ? t('unreadable') : card.errors ? card.errors + ' ' + (card.errors === 1 && lang ? 'error' : t('issues')) : t('ready')) + '</small></button>').join(''));
+    '<small>' + esc(card.code) + ' · ' + (card.unreadable ? t('unreadable') : card.errors ? card.errors + ' ' + (card.errors === 1 && lang ? 'error' : t('issues')) :
+      card.copies ? card.copies + ' ' + t('copies') : t('ready')) + '</small></button>').join(''));
   const own = pairs.filter(pair => pair.locale === files.locale);
   $('fileSelect').hidden = own.length < 2;
   $('fileSelect').setAttribute('aria-label', t('file'));
@@ -428,7 +431,8 @@ function detail() {
   if (['placeholder', 'tag'].includes(issue.code) && !suggestion) {
     if (issue.missing.length) message += t('expected') + ' <code>' + esc(issue.missing.join(', ')) + '</code> ';
     if (issue.unexpected.length) message += t('found') + ' <code>' + esc(issue.unexpected.join(', ')) + '</code>';
-  } else if (issue.code === 'icu') message = t(side) + ' · ' + esc(issue.detail);
+  } else if (issue.code === 'untranslated') message = t('sameText');
+  else if (issue.code === 'icu') message = t(side) + ' · ' + esc(issue.detail);
   else if (issue.code === 'type') message = t('expected') + ' <code>' + issue.sourceType + '</code>';
   html('detail', '<div class="row detail-head"><span class="pill ' + issue.code + '">' + icon(sym(issue.code), 16) + t(issue.code) + '</span>' +
     '<div class="spacer"></div><span class="pager">' + (index + 1) + ' / ' + filtered.length + '</span>' +

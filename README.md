@@ -14,7 +14,7 @@ Download [index.html](index.html), save it locally and open it in a recent brows
 
 ### See every language at once
 
-Choose **Open folder**, or drop a folder or several JSON files on the page. DizeLint pairs them by name, as described in [Check a whole folder](#check-a-whole-folder), and shows a card for each language. The percentage is the share of source messages that have a translation without errors. It does not judge the wording, and text left in the source language still counts.
+Choose **Open folder**, or drop a folder or several JSON files on the page. DizeLint pairs them by name, as described in [Check a whole folder](#check-a-whole-folder), and shows a card for each language. The percentage is the share of source messages that have a translation without errors that differs from the source, apart from names and short labels. It does not judge the wording.
 
 Select a card to review that language. A dot marks changes that you have not downloaded. Files that a language lacks are listed as new, so you can write and download them. Undo works separately for each file. **Report** covers all languages and can serve as a CLI baseline when the paths match. PHP files are checked by the CLI and the action only.
 
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: orxanmammadov/dizelint@v0.6.0
+      - uses: orxanmammadov/dizelint@v0.7.0
         with:
           source: locales/en.json
           targets: |
@@ -55,7 +55,7 @@ To check every language in a folder, replace `source` and `targets` with `direct
           directory: locales
 ```
 
-The action checks existing translations by default. Variable mismatches, invalid ICU, blank strings and changed types fail the check. Use `coverage: 'true'` to require missing keys and flag extra ones. Use `syntax: icu` or `syntax: simple` to override automatic detection.
+The action checks existing translations by default. Variable mismatches, invalid ICU, blank strings and changed types fail the check. Use `coverage: 'true'` to require missing keys and flag extra ones and untranslated text. Use `syntax: icu` or `syntax: simple` to override automatic detection.
 
 ### Spot text left in the original language
 
@@ -112,12 +112,17 @@ With one folder per language, a file that a language lacks entirely is reported 
 | `extra` | Target-only keys, reported as warnings |
 | `tag` | Lost, added or unclosed markup such as `<b>` or `<0>`, reported as warnings |
 | `plural` | A plural form the target language needs, such as Polish `_many`, reported as warnings |
+| `untranslated` | Text that still equals the source, reported as a warning |
 
 Use `--only placeholder,icu` for incomplete locales. An unreadable catalog does not stop the others from being checked, and the exit code is still 2. Exit codes are **0** for a pass, **1** for findings that fail the check and **2** for bad arguments, unreadable files, duplicate keys or invalid input. Warnings fail only with `--strict`. GitHub annotations point at the target key or the nearest existing parent for a missing key. Source ICU errors point at the source.
 
 ### Plural keys
 
 Catalogs with one key per plural form (`day_one`, `day_other`, or nested `one` and `other`) follow the rules of the target language. Japanese does not need `day_one`, and a Russian `day_few` is compared with the source's `day_other`. A translation may write "one day" without `{{count}}` only where that form covers a single number. In Russian, `one` also means 21, so the variable must stay.
+
+### Text left in the source language
+
+`untranslated` reports a translation that equals its source when it contains at least two ordinary lowercase words, such as "Forgot your password?". Names and short labels such as "Email", "QR Code" or "Save changes" can be the same on purpose and are not reported. The rule needs to know both languages and skips variants of one language, such as `en` and `en-GB`.
 
 The language comes from the file name or its folder, for example `tr.json`, `messages.az.json` or `locales/pt_BR/common.json`. Set `--locale` when the path does not say it.
 

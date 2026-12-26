@@ -54,7 +54,7 @@
   "order": "Add earlier missing array items first.",
   "validate": "Enter a valid JSON object.",
   "note": "Drop a folder or several JSON files to check all languages.",
-  "about": "Select a source and a translation, or use the pencil to paste JSON. Open or drop a folder to compare all its languages at once. Your browser may call this an upload, but the files stay on your device. A percentage shows how many source messages have a translation without errors. It does not judge the wording.",
+  "about": "Select a source and a translation, or use the pencil to paste JSON. Open or drop a folder to compare all its languages at once. Your browser may call this an upload, but the files stay on your device. A percentage shows how many source messages have a translation without errors that differs from the source. Short labels and names may stay the same. It does not judge the wording.",
   "guide": "Select a finding. Edit the translation while keeping variable names intact. Suggestions only replace a single variable. Check the meaning yourself.",
   "exportHelp": "Download translation saves a new copy. Report exports findings as JSON. Closing this tab discards your edits.",
   "format": "Message format",
@@ -71,5 +71,8 @@
   "changed": "Not downloaded yet",
   "checking": "Checking",
   "noPairs": "No source file with matching translations found. Expected names such as en.json and tr.json, or en/app.json and tr/app.json.",
-  "dropFailed": "The browser could not read the dropped folder. Use Open folder instead."
+  "dropFailed": "The browser could not read the dropped folder. Use Open folder instead.",
+  "untranslated": "Untranslated text",
+  "copies": "untranslated",
+  "sameText": "This text is the same as the source. Leave it if that is intended."
 }

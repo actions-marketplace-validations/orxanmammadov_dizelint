@@ -46,7 +46,7 @@ Ayarları `dizelint.config.json` dosyasına yazarsan yalnızca `dizelint` komutu
 
 `--format github` ile GitHub Actions üzerinde satır açıklamaları oluşturabilirsin. Eski bulguları bir kez `--format json` ile kaydet. Sonraki denetimlerde `--baseline önceki.json` ile yalnızca yeni sorunları gör. Dosya yollarını değiştirme.
 
-Basit modda `{ad}`, `{{ad}}`, `%s`, `%d`, Python’un `%(ad)s` biçimi ve `{0:N2}` gibi .NET yuvaları değişken sayılır. `<b>` veya `<0>` gibi etiketler kaybolursa uyarı verilir. `_one` ve `_other` gibi çoğul anahtarlar, dosya adından anlaşılan dile göre denetlenir; dil anlaşılamazsa `--locale` kullan. `%50si` gibi ek almış yüzdeler değişken sayılmaz.
+Basit modda `{ad}`, `{{ad}}`, `%s`, `%d`, Python’un `%(ad)s` biçimi ve `{0:N2}` gibi .NET yuvaları değişken sayılır. `<b>` veya `<0>` gibi etiketler kaybolursa uyarı verilir. Kaynakla aynı bırakılmış cümleler uyarı olarak gösterilir. “Email” gibi kısa etiketler ve özel adlar bildirilmez. `_one` ve `_other` gibi çoğul anahtarlar, dosya adından anlaşılan dile göre denetlenir; dil anlaşılamazsa `--locale` kullan. `%50si` gibi ek almış yüzdeler değişken sayılmaz.
 
 Denetim çevirinin anlamını değerlendirmez. ICU çoğul kategorileri dillere göre değişebilir. Araç değişkenleri tüm ileti düzeyinde karşılaştırır. Her dalı ve sonucu uygulamada ayrıca dene.
 

@@ -42,10 +42,10 @@ export function copiedCases(source, target) {
   return [...matches];
 }
 
-export function review(source, target, { syntax = 'auto', coverage = false, copied = true, locale, format = 'json' } = {}) {
-  const result = check(source, target, { syntax, locale, format });
+export function review(source, target, { syntax = 'auto', coverage = false, copied = true, locale, sourceLocale, format = 'json' } = {}) {
+  const result = check(source, target, { syntax, locale, sourceLocale, format });
   const problems = new Set(result.issues.filter(issue => issue.code !== 'tag').map(issue => issue.pointer));
-  const issues = result.issues.filter(i => coverage || !['missing', 'extra', 'plural'].includes(i.code));
+  const issues = result.issues.filter(i => coverage || !['missing', 'extra', 'plural', 'untranslated'].includes(i.code));
   if (!copied || format !== 'json' || syntax === 'simple') return issues;
 
   function visit(a, b, path) {
@@ -127,7 +127,7 @@ export function run(args, env) {
       const format = formatOf(source);
       if (format !== formatOf(target)) throw new Error('Source and translation formats differ');
       findings = absent ? (options.coverage ? [absentFile] : [])
-        : review(readCatalog(root, source), readCatalog(root, target), { ...options, format, locale: localeOf(locale ?? target) });
+        : review(readCatalog(root, source), readCatalog(root, target), { ...options, format, sourceLocale: localeOf(source), locale: localeOf(locale ?? target) });
     } catch (error) {
       problems.add(error instanceof CatalogError
         ? (error.side === 'source' ? source : target) + ':' + error.line + ' ' + error.detail : target + ' — ' + error.message);

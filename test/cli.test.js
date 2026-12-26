@@ -54,3 +54,10 @@ test('plural rules follow the file name or --locale', t => {
   assert.equal(run('--locale','ja').status,0);
   assert.equal(run('--locale','not a locale').status,2);
 });
+test('untranslated text is a warning in the cli and needs coverage in the action', t => {
+  const { run, write } = fixture(t, '{"k":"Forgot your password?"}');
+  write('en.json', '{"k":"Forgot your password?"}');
+  assert.match(run().stdout, /warning {2}untranslated \/k — same text as the source/);
+  assert.equal(run().status, 0);
+  assert.equal(run('--strict').status, 1);
+});
