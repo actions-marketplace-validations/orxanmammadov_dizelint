@@ -15,7 +15,8 @@ const fonts = ['manrope', 'jetbrains-mono'].map(name => {
 }).join('\n');
 const result = await build({
   entryPoints: ['web/app.js'], bundle: true, minify: true, platform: 'browser',
-  target: 'es2022', write: false, loader: { '.json': 'text' }, legalComments: 'none'
+  target: 'es2022', write: false, loader: { '.json': 'text' }, legalComments: 'none',
+  define: { VERSION: JSON.stringify(JSON.parse(file('package.json')).version) }
 });
 const html = file('web/page.html')
   .replace('/*STYLE*/', () => fonts + '\n' + file('web/style.css'))

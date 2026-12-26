@@ -1,7 +1,7 @@
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { resolve, relative, isAbsolute, sep } from 'node:path';
 import { parse, TYPE } from '@formatjs/icu-messageformat-parser';
-import { check, pointer } from './lib/check.js';
+import { check, localeOf, pointer } from './lib/check.js';
 
 // Compare literal slots inside like-for-like ICU cases. Restrict matches to
 // phrases or the words immediately surrounding #. Names and units can match
@@ -40,10 +40,10 @@ export function copiedCases(source, target) {
   return [...matches];
 }
 
-export function review(source, target, { syntax = 'auto', coverage = false, copied = true } = {}) {
-  const result = check(source, target, { syntax });
-  const problems = new Set(result.issues.map(issue => issue.pointer));
-  const issues = result.issues.filter(i => coverage || !['missing', 'extra'].includes(i.code));
+export function review(source, target, { syntax = 'auto', coverage = false, copied = true, locale } = {}) {
+  const result = check(source, target, { syntax, locale });
+  const problems = new Set(result.issues.filter(issue => issue.code !== 'tag').map(issue => issue.pointer));
+  const issues = result.issues.filter(i => coverage || !['missing', 'extra', 'plural'].includes(i.code));
   if (!copied || syntax === 'simple') return issues;
 
   function visit(a, b, path) {
@@ -98,12 +98,13 @@ export function run(args, env) {
   const original = readCatalog(root, source);
   let errors = 0;
   for (const target of targets) {
-    const findings = review(original, readCatalog(root, target), options);
+    const findings = review(original, readCatalog(root, target), { ...options, locale: localeOf(target) });
     console.log('DizeLint · ' + escape(target) + ' · ' + findings.length + ' findings');
     for (const issue of findings) {
       const file = issue.side === 'source' ? source : target;
       const line = issue.side === 'source' ? issue.sourceLine : issue.line;
-      const why = issue.code === 'copied' ? 'Check for source wording in ICU ' + issue.labels.join(', ') : issue.code;
+      const why = issue.code === 'copied' ? 'Check for source wording in ICU ' + issue.labels.join(', ') : ['tag', 'placeholder'].includes(issue.code)
+        ? issue.code + ': expected ' + (issue.missing.join(', ') || 'none') + ', unexpected ' + (issue.unexpected.join(', ') || 'none') : issue.code;
       const message = escape(issue.pointer + ' — ' + why);
       if (issue.severity === 'error') errors++;
       if (action) {

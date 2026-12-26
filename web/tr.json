@@ -24,6 +24,8 @@
   "blank": "Boş çeviri",
   "icu": "ICU sözdizimi",
   "type": "Tür uyuşmazlığı",
+  "tag": "Etiket uyuşmazlığı",
+  "plural": "Eksik çoğul biçimi",
   "next": "Sonraki bulgu",
   "prev": "Önceki bulgu",
   "line": "Satır",

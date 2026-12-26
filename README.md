@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: orxanmammadov/dizelint@v0.2.1
+      - uses: orxanmammadov/dizelint@v0.3.0
         with:
           source: locales/en.json
           targets: |
@@ -68,7 +68,7 @@ node bin/dizelint.js examples/en.json examples/tr.json --only placeholder,icu
 The first comparison passes. The second finds two variable problems and returns exit code 1. To use the CLI from other directories, run `npm link` in your checkout or install an archive built with `npm pack`.
 
 ```text
-dizelint [--syntax auto|simple|icu] [--only RULES] [--strict]
+dizelint [--syntax auto|simple|icu] [--only RULES] [--strict] [--locale TAG]
          [--format text|json|github] [--baseline REPORT.json]
          SOURCE.json TARGET.json [MORE.json ...]
 ```
@@ -81,8 +81,16 @@ dizelint [--syntax auto|simple|icu] [--only RULES] [--strict]
 | `blank` | Empty or whitespace-only translations of nonempty messages |
 | `type` | A change of JSON type, including an object becoming an array |
 | `extra` | Target-only keys, reported as warnings |
+| `tag` | Lost, added or unclosed markup such as `<b>` or `<0>`, reported as warnings |
+| `plural` | A plural form the target language needs, such as Polish `_many`, reported as warnings |
 
 Use `--only placeholder,icu` for incomplete locales. Exit codes are **0** for a pass, **1** for findings that fail the check and **2** for bad arguments, unreadable files, duplicate keys or invalid input. Warnings fail only with `--strict`. GitHub annotations point at the target key or the nearest existing parent for a missing key. Source ICU errors point at the source.
+
+### Plural keys
+
+Catalogs with one key per plural form (`day_one`, `day_other`, or nested `one` and `other`) follow the rules of the target language. Japanese does not need `day_one`, and a Russian `day_few` is compared with the source's `day_other`. A translation may write "one day" without `{{count}}` only where that form covers a single number. In Russian, `one` also means 21, so the variable must stay.
+
+The language comes from the file name or its folder, for example `tr.json`, `messages.az.json` or `locales/pt_BR/common.json`. Set `--locale` when the path does not say it.
 
 ### Introduce checks to a project with existing issues
 
@@ -108,9 +116,9 @@ Inputs are UTF-8 JSON objects, nested up to 100 levels. Each issue includes a ty
 
 ## Scope and trade-offs
 
-- **Auto** selects ICU when either side contains a typed ICU argument. Otherwise **simple** recognizes common brace forms, including `{{name}}`, `{0}` and `{name}`, a subset of printf slots such as `%s`, `%d` and `%2$s`, Python's `%(name)s` and formatted .NET slots such as `{0:N2}` (the format itself may change). A percentage followed by a suffix, as in Turkish `%50si`, is left alone. It checks repeated variables and allows named arguments to move. Literal code examples may need manual review.
-- **ICU** uses FormatJS and compares argument names and types, select labels, plural offsets and exact-number branches. It allows language-specific plural categories. The comparison is across the whole message. It does not validate each branch separately, HTML tags, number styles or the placement of `#`.
-- The checker does not judge meaning, translate text or infer language-specific plural key suffixes. Check suggested replacements in the application. Only one-for-one simple token changes receive suggestions.
+- **Auto** selects ICU when either side contains a typed ICU argument. Otherwise **simple** recognizes common brace forms, including `{{name}}`, `{0}` and `{name}`, a subset of printf slots such as `%s`, `%d` and `%2$s`, Go's `%[2]s` and `%v`, Python's `%(name)s` and formatted .NET slots such as `{0:N2}` (the format itself may change). A percentage followed by a suffix, as in Turkish `%50si`, is left alone. It checks repeated variables and allows named arguments to move. Literal code examples may need manual review.
+- **ICU** uses FormatJS and compares argument names and types, select labels, plural offsets and exact-number branches. It allows language-specific plural categories. The comparison is across the whole message. It does not validate each branch separately, number styles or the placement of `#`.
+- The checker does not judge meaning or translate text. Tags are compared by name, without their attributes. Check suggested replacements in the application. Only one-for-one simple token changes receive suggestions.
 
 ## Build and license
 

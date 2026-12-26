@@ -46,3 +46,11 @@ test('github format escapes workflow delimiters', t => {
   assert.match(output,/%250A/);
   assert.doesNotMatch(output,/\n::warning::x/);
 });
+
+test('plural rules follow the file name or --locale', t => {
+  const { run, write } = fixture(t, '{"d_other":"{{count}} gün"}');
+  write('en.json','{"d_one":"{{count}} day","d_other":"{{count}} days"}');
+  assert.equal(run().status,1);
+  assert.equal(run('--locale','ja').status,0);
+  assert.equal(run('--locale','not a locale').status,2);
+});

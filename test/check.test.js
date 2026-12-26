@@ -115,3 +115,18 @@ test('a percentage with a Turkish or Azerbaijani suffix is not a printf slot', (
   assert.equal(check('{"a":"%ds left"}', '{"a":"qaldı"}').issues[0].code, 'placeholder');
   assert.equal(check('{"a":"Pad %5s"}', '{"a":"Boşluq"}').issues[0].code, 'placeholder');
 });
+
+test('Go indexes and Laravel plural conditions', () => {
+  assert.deepEqual(compare('%d items by %s', '%[2]s tarihine dek %[1]d öğe'), []);
+  assert.equal(compare('Empty: %v', 'Boş')[0].code, 'placeholder');
+  assert.deepEqual(compare('{1}A week ago|:count weeks ago', ':count 周前'), []);
+  assert.equal(compare('{0} item | {0} items', 'öğe')[0].code, 'placeholder');
+});
+test('ICU arguments already supplied by a plural', () => {
+  assert.deepEqual(compare('{n, plural, one {Sent.} other {Sent.}}', '{n, plural, other {{n} gönderildi}}'), []);
+  assert.deepEqual(compare('{n, plural, other {{n} files}}', '{n, plural, other {# dosya}}'), []);
+  assert.deepEqual(compare('{n, plural, other {{user}}}', '{n, plural, other {#}}')[0].missing, ['{user}']);
+});
+test('the offline page shows the package version', () => {
+  assert.ok(file('index.html').includes('DizeLint ' + JSON.parse(file('package.json')).version));
+});

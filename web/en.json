@@ -24,6 +24,8 @@
   "blank": "Empty translation",
   "icu": "ICU syntax",
   "type": "Type mismatch",
+  "tag": "Tag mismatch",
+  "plural": "Missing plural form",
   "next": "Next finding",
   "prev": "Previous finding",
   "line": "Line",

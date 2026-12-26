@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { check, CatalogError, rules, syntaxes } from '../lib/check.js';
+import { check, CatalogError, localeOf, rules, syntaxes } from '../lib/check.js';
 
 const help = [
   'dizelint [options] SOURCE.json TARGET.json [TARGET2.json ...]',
   '  --syntax auto|simple|icu     Select message syntax (default auto)',
+  '  --locale TAG                 Target language for plural keys (default from file name)',
   '  --only RULE[,RULE...]        Filter by ' + rules.join(', '),
   '  --baseline REPORT.json       Ignore findings in a previous JSON report',
   '  --format text|json|github    Output format (default text)',
-  '  --strict                     Fail on extra keys too',
+  '  --strict                     Fail on warnings too',
   '  -h, --help                   Show help',
   'Exit 0 = clean or warnings only, 1 = findings, 2 = input/usage error.'
 ].join('\n');
@@ -22,12 +23,13 @@ function escapeFile(value) {
   return escapeData(value).replaceAll(':', '%3A').replaceAll(',', '%2C');
 }
 function describe(issue) {
-  if (issue.code === 'placeholder') {
+  if (['placeholder', 'tag'].includes(issue.code)) {
     const parts = [];
     if (issue.missing.length) parts.push('expected ' + issue.missing.join(', '));
     if (issue.unexpected.length) parts.push('unexpected ' + issue.unexpected.join(', '));
     return parts.join(' / ');
   }
+  if (issue.code === 'plural') return 'this language also needs the "' + issue.category + '" form';
   if (issue.code === 'type') return 'expected ' + issue.sourceType + ', found ' + issue.targetType;
   if (issue.code === 'icu') return issue.side + ' — ' + issue.detail;
   return { blank: 'empty translation', missing: 'key absent from target', extra: 'key absent from source' }[issue.code];
@@ -61,7 +63,7 @@ function run() {
     allowPositionals: true,
     options: {
       syntax: { type: 'string', default: 'auto' }, format: { type: 'string', default: 'text' },
-      strict: { type: 'boolean' }, only: { type: 'string' }, baseline: { type: 'string' },
+      strict: { type: 'boolean' }, only: { type: 'string' }, baseline: { type: 'string' }, locale: { type: 'string' },
       help: { type: 'boolean', short: 'h' }
     }
   });
@@ -69,8 +71,9 @@ function run() {
   if (positionals.length < 2) throw new Error(help);
   if (!syntaxes.includes(values.syntax)) throw new Error('Unknown syntax ' + values.syntax);
   if (!['text', 'json', 'github'].includes(values.format)) throw new Error('Unknown format ' + values.format);
-  const selected = values.only === undefined ? rules : values.only.split(',');
+  const selected = values.only === undefined ? rules : values.only.split(',').map(code => code.trim());
   if (!selected.every(code => rules.includes(code))) throw new Error('Choose from ' + rules.join(', '));
+  if (values.locale !== undefined && localeOf(values.locale) === undefined) throw new Error('Unknown locale ' + values.locale);
   const [source, ...targets] = positionals;
   const read = file => {
     const data = readFileSync(file);
@@ -82,7 +85,7 @@ function run() {
   let failed = false;
   const reports = targets.map(target => {
     let result;
-    try { result = check(base, read(target), { syntax: values.syntax }); }
+    try { result = check(base, read(target), { syntax: values.syntax, locale: values.locale ? localeOf(values.locale) : localeOf(target) }); }
     catch (e) {
       if (e instanceof CatalogError) throw new Error((e.side === 'source' ? source : target) + ':' + e.line + ' ' + e.detail);
       throw e;

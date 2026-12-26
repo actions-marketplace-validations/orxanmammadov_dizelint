@@ -1,4 +1,4 @@
-import { check, rules, syntaxes } from '../lib/check.js';
+import { check, localeOf, rules, syntaxes } from '../lib/check.js';
 import { valueAt, edit } from '../lib/edit.js';
 import { simpleTokens } from '../lib/tokens.js';
 import { icon } from './ui.js';
@@ -17,7 +17,9 @@ const files = { source: { name: 'en.json', text: en }, target: { name: 'tr.json'
 const parse = text => JSON.parse(text.replace(/^\uFEFF/, ''));
 let result, data, active, filtered, sample = true, syntax = 'auto', undone = [], saved = tr, timer;
 const name = issue => issue.path.map(k => String(k).replaceAll('\\','\\\\').replaceAll('.', '\\.')).join('.') || '""';
-const from = (side, issue) => valueAt(data[side], issue.path);
+const from = (side, issue) => valueAt(data[side], side === 'source' && issue.sourcePath || issue.path);
+// One message can have both a variable and a tag problem.
+const id = issue => issue && issue.code + issue.pointer;
 const display = value => typeof value === 'string' ? value : JSON.stringify(value);
 const sym = code => code === 'placeholder' ? 'braces' : code;
 
@@ -130,13 +132,13 @@ function render() {
   for (const [id, symbol] of Object.entries({ reset: 'undo', help: 'help', privacy: 'lock', report: 'csv', download: 'down' })) {
     html(id, icon(symbol) + t(id));
   }
-  $('licenses').textContent = 'DizeLint 0.1.0 · ' + t('licenses');
+  $('licenses').textContent = 'DizeLint ' + VERSION + ' · ' + t('licenses');
   button('close', 'close', t('close'));
   html('flow', icon('arrow', 20));
   reset.setAttribute('aria-label',t('reset'));
   reset.title=t('reset');
   for (const side of ['source','target']) fileBox(side);
-  result = check(files.source.text, files.target.text, { syntax });
+  result = check(files.source.text, files.target.text, { syntax, locale: localeOf(files.target.name) });
   data = { source: parse(files.source.text), target: parse(files.target.text) };
   const errors = result.issues.filter(i => i.severity === 'error').length;
   const warns = result.issues.length - errors;
@@ -166,10 +168,10 @@ function refresh() {
   filtered = result.issues.filter(issue => (by === 'all' || issue.code === by) &&
     (!query || [name(issue), issue.pointer, display(from('source', issue)), display(from('target', issue))]
       .some(x => x?.toLowerCase().includes(query))));
-  if (!filtered.some(i => i.pointer === active)) active = filtered[0]?.pointer;
+  if (!filtered.some(i => id(i) === active)) active = id(filtered[0]);
   $('count').textContent = filtered.length;
   html('list', filtered.map((issue, i) =>
-    '<button class="item ' + issue.code + '" data-index="' + i + '" aria-pressed="' + (issue.pointer === active) + '">' +
+    '<button class="item ' + issue.code + '" data-index="' + i + '" aria-pressed="' + (id(issue) === active) + '">' +
     '<span class="glyph">' + icon(sym(issue.code), 18) + '</span>' +
     '<span class="item-name"><code>' + esc(name(issue)) + '</code><small>' + t(issue.code) + '</small></span>' +
     icon('next', 15) + '</button>').join('') || '<p>' + (result.issues.length ? t('nothing') : t('done')) + '</p>');
@@ -179,7 +181,7 @@ function refresh() {
 function select(index) {
   if (!filtered.length) return;
   const pos = (index + filtered.length) % filtered.length;
-  active = filtered[pos].pointer;
+  active = id(filtered[pos]);
   for (const row of $('list').children) row.setAttribute('aria-pressed', row.dataset.index === String(pos) ? 'true' : 'false');
   const row = $('list').children[pos];
   const list = $('list');
@@ -210,14 +212,14 @@ function commit(issue, value) {
     undone.push({ text: files.target.text, active });
     if (undone.length > 12) undone.shift();
     files.target.text = updated;
-    active = filtered[filtered.indexOf(issue) + 1]?.pointer ?? issue.pointer;
+    active = id(filtered[filtered.indexOf(issue) + 1]) ?? id(issue);
     render();
     toast(t('applied'));
   } catch (error) { toast(error.message === 'array-order' ? t('order') : error.message); }
 }
 
 function detail() {
-  const issue = filtered.find(i => i.pointer === active);
+  const issue = filtered.find(i => id(i) === active);
   if (!issue) {
     html('detail', '<div class="empty">' + icon(result.issues.length ? 'search' : 'ok', 36) + '<h2>' +
       (result.issues.length ? t('nothing') : t('done')) + '</h2>' + (result.issues.length ? '' : t('clean')) + '</div>');
@@ -234,7 +236,7 @@ function detail() {
   const side = issue.side ?? 'target';
   const editable = issue.code !== 'extra' && issue.sourceType === 'string' && issue.code !== 'type' && side === 'target';
   let message = '';
-  if (issue.code === 'placeholder' && !suggestion) {
+  if (['placeholder', 'tag'].includes(issue.code) && !suggestion) {
     if (issue.missing.length) message += t('expected') + ' <code>' + esc(issue.missing.join(', ')) + '</code> ';
     if (issue.unexpected.length) message += t('found') + ' <code>' + esc(issue.unexpected.join(', ')) + '</code>';
   } else if (issue.code === 'icu') message = t(side) + ' · ' + esc(issue.detail);
