@@ -32,7 +32,10 @@ npm ci
 npm test
 node bin/dizelint.js examples/en.json examples/az.json
 node bin/dizelint.js examples/en.json examples/tr.json --only placeholder,icu
+node bin/dizelint.js examples
 ```
+
+Klasör verirsen bütün diller bulunup İngilizce dosyalarla karşılaştırılır. `en.json`, `en/common.json` ve `messages.en.json` düzenleri tanınır. Kaynak dil İngilizce değilse `--source-language tr` gibi belirt. Dil başına klasör kullanılan projelerde hiç oluşturulmamış çeviri dosyaları da bildirilir. GitHub Actions için aynı iş `directory: locales` ayarıyla yapılır.
 
 İlk denetim başarılı olur. İkinci denetim iki değişken sorunu bulur. Çıkış kodu 0 başarılı denetimi, 1 bulguları, 2 dosya veya kullanım hatasını gösterir. Fazladan anahtarlar yalnızca `--strict` kullanılırsa denetimi başarısız kılar.
 

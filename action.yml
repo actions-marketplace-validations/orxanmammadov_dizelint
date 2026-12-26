@@ -4,12 +4,15 @@ branding:
   icon: globe
   color: purple
 inputs:
+  directory:
+    description: Folder with all JSON catalogs. Replaces source and targets
+  source-language:
+    description: Language to compare with when directory is set
+    default: en
   source:
     description: Reference JSON path relative to the repository root
-    required: true
   targets:
     description: Translation JSON paths, one per line
-    required: true
   syntax:
     description: Message format (auto, icu, simple)
     default: auto

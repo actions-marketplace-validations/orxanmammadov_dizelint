@@ -1,7 +1,8 @@
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { resolve, relative, isAbsolute, sep } from 'node:path';
 import { parse, TYPE } from '@formatjs/icu-messageformat-parser';
-import { check, localeOf, pointer } from './lib/check.js';
+import { CatalogError, check, localeOf, pointer } from './lib/check.js';
+import { absentFile, discover } from './lib/discover.js';
 
 // Compare literal slots inside like-for-like ICU cases. Restrict matches to
 // phrases or the words immediately surrounding #. Names and units can match
@@ -64,14 +65,25 @@ export function review(source, target, { syntax = 'auto', coverage = false, copi
   return issues;
 }
 
-export function readCatalog(root, path) {
-  if (isAbsolute(path) || !/\.json$/i.test(path)) throw new Error('Expected a relative .json path');
+function inWorkspace(root, path) {
   const file = realpathSync(resolve(root, path));
   const local = relative(realpathSync(root), file);
-  if (isAbsolute(local) || local.startsWith('..' + sep) || !statSync(file).isFile()) {
-    throw new Error('Catalog must be a file inside the workspace');
-  }
+  if (isAbsolute(local) || local === '..' || local.startsWith('..' + sep)) throw new Error('Path must be inside the workspace');
+  return file;
+}
+
+export function readCatalog(root, path) {
+  if (isAbsolute(path) || !/\.json$/i.test(path)) throw new Error('Expected a relative .json path');
+  const file = inWorkspace(root, path);
+  if (!statSync(file).isFile()) throw new Error('Catalog must be a file inside the workspace');
   return new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(file));
+}
+
+function folderPairs(root, folder, language) {
+  if (isAbsolute(folder)) throw new Error('Expected a relative folder');
+  if (!statSync(inWorkspace(root, folder)).isDirectory()) throw new Error('Expected a folder, or a source and its translations');
+  const prefix = relative(root, resolve(root, folder)).split(sep).join('/');
+  return discover(inWorkspace(root, folder), language, prefix);
 }
 
 function escape(value) {
@@ -90,22 +102,42 @@ export function run(args, env) {
   const inputs = action ? [env.INPUT_SOURCE, ...(env.INPUT_TARGETS ?? '').split(/\r?\n/)] : args;
   const [source, ...rest] = inputs.map(path => path?.trim());
   const targets = [...new Set(rest.filter(Boolean))];
-  if (!source || !targets.length) throw new Error('Usage: node review.cjs source.json target.json [more.json ...]');
   const root = action ? (env.GITHUB_WORKSPACE || process.cwd()) : process.cwd();
   const options = action ? {
     syntax: env.INPUT_SYNTAX || 'auto', copied: flag(env.INPUT_COPIED, true), coverage: flag(env.INPUT_COVERAGE, false)
   } : {};
-  const original = readCatalog(root, source);
+  let pairs;
+  const folder = action ? env.INPUT_DIRECTORY?.trim() : (!targets.length && source);
+  if (folder) {
+    if (action && (source || targets.length)) throw new Error('Set either directory or source and targets');
+    const found = folderPairs(root, folder, (action && env['INPUT_SOURCE-LANGUAGE']?.trim()) || undefined);
+    for (const file of found.unknown) console.log('DizeLint · skipped ' + escape(file) + ', unknown language code');
+    pairs = found.pairs;
+  } else {
+    if (!source || !targets.length) throw new Error('Usage: node review.cjs folder, or node review.cjs source.json target.json [more.json ...]');
+    pairs = targets.map(target => ({ source, target }));
+  }
+  const problems = new Set();
   let errors = 0;
-  for (const target of targets) {
-    const findings = review(original, readCatalog(root, target), { ...options, locale: localeOf(target) });
+  for (const { source, target, locale, absent } of pairs) {
+    let findings;
+    try {
+      findings = absent ? (options.coverage ? [absentFile] : [])
+        : review(readCatalog(root, source), readCatalog(root, target), { ...options, locale: localeOf(locale ?? target) });
+    } catch (error) {
+      problems.add(error instanceof CatalogError
+        ? (error.side === 'source' ? source : target) + ':' + error.line + ' ' + error.detail : target + ' — ' + error.message);
+      continue;
+    }
+    if (absent && !findings.length) continue;
     console.log('DizeLint · ' + escape(target) + ' · ' + findings.length + ' findings');
     for (const issue of findings) {
-      const file = issue.side === 'source' ? source : target;
+      // GitHub cannot annotate a file that does not exist.
+      const file = issue.side === 'source' || issue.absent ? source : target;
       const line = issue.side === 'source' ? issue.sourceLine : issue.line;
-      const why = issue.code === 'copied' ? 'Check for source wording in ICU ' + issue.labels.join(', ') : ['tag', 'placeholder'].includes(issue.code)
+      const why = issue.absent ? 'translation file does not exist' : issue.code === 'copied' ? 'Check for source wording in ICU ' + issue.labels.join(', ') : ['tag', 'placeholder'].includes(issue.code)
         ? issue.code + ': expected ' + (issue.missing.join(', ') || 'none') + ', unexpected ' + (issue.unexpected.join(', ') || 'none') : issue.code;
-      const message = escape(issue.pointer + ' — ' + why);
+      const message = escape((issue.pointer && issue.pointer + ' — ') + why);
       if (issue.severity === 'error') errors++;
       if (action) {
         const filename = escape(file).replaceAll(':','%3A').replaceAll(',','%2C');
@@ -114,7 +146,8 @@ export function run(args, env) {
       } else console.log('  ' + issue.severity + ' ' + message);
     }
   }
-  return errors ? 1 : 0;
+  for (const problem of problems) console.error('DizeLint — ' + escape(problem));
+  return problems.size ? 2 : errors ? 1 : 0;
 }
 
 export function main() {

@@ -32,12 +32,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: orxanmammadov/dizelint@v0.3.0
+      - uses: orxanmammadov/dizelint@v0.4.0
         with:
           source: locales/en.json
           targets: |
             locales/tr.json
             locales/az.json
+```
+
+To check every language in a folder, replace `source` and `targets` with `directory`. New translations are then picked up without editing the workflow. Set `source-language` if the reference is not English.
+
+```yaml
+        with:
+          directory: locales
 ```
 
 The action checks existing translations by default. Variable mismatches, invalid ICU, blank strings and changed types fail the check. Use `coverage: 'true'` to require missing keys and flag extra ones. Use `syntax: icu` or `syntax: simple` to override automatic detection.
@@ -46,10 +53,11 @@ The action checks existing translations by default. Variable mismatches, invalid
 
 A translated plural can preserve its variables and still show **all 5 koltuk**. The new action and standalone reviewer compare words next to `#` and multi-word fragments within the same ICU case. The warning points to the key and branch. Review it with a speaker of the language. Product names and shared vocabulary can be intentional. Set `copied: 'false'` to disable these warnings.
 
-Run the same check locally with Node.js 20+ and the bundled [review.cjs](review.cjs). Use paths relative to your project root, one argument per file.
+Run the same check locally with Node.js 20+ and the bundled [review.cjs](review.cjs). Use paths relative to your project root, one argument per file, or a single folder.
 
 ```sh
 node review.cjs examples/en.json examples/az.json
+node review.cjs examples
 ```
 
 This reviewer does not need an npm install. The offline HTML editor and the original CLI still focus on structural checks. The branch heuristic cannot identify every untranslated word or validate meaning.
@@ -63,15 +71,28 @@ npm ci
 npm test
 node bin/dizelint.js examples/en.json examples/az.json
 node bin/dizelint.js examples/en.json examples/tr.json --only placeholder,icu
+node bin/dizelint.js examples
 ```
 
-The first comparison passes. The second finds two variable problems and returns exit code 1. To use the CLI from other directories, run `npm link` in your checkout or install an archive built with `npm pack`.
+The first comparison passes. The second finds two variable problems and returns exit code 1. The third checks every translation in the folder. To use the CLI from other directories, run `npm link` in your checkout or install an archive built with `npm pack`.
 
 ```text
 dizelint [--syntax auto|simple|icu] [--only RULES] [--strict] [--locale TAG]
          [--format text|json|github] [--baseline REPORT.json]
          SOURCE.json TARGET.json [MORE.json ...]
+
+dizelint [options] [--source-language TAG] FOLDER [MORE_FOLDERS ...]
 ```
+
+### Check a whole folder
+
+`dizelint locales` finds the English catalogs below `locales` and compares each with its translations. It recognizes
+
+- one file per language, `en.json` and `tr.json`, also `app_en.json` and `app_tr.json`
+- one folder per language, `en/common.json` and `tr/common.json`, at any depth
+- a language inside the file name, `en.common.json` or `messages.en.json`
+
+With one folder per language, a file that a language lacks entirely is reported as one `missing` finding. Use `--source-language de` when the reference is not English. Hidden folders, `node_modules` and symbolic links are skipped. Files that look like a translation but have an unknown language code are named on standard error. A folder without any pair is an error, so a wrong path cannot pass unnoticed.
 
 | Rule | Checks |
 | --- | --- |
@@ -84,7 +105,7 @@ dizelint [--syntax auto|simple|icu] [--only RULES] [--strict] [--locale TAG]
 | `tag` | Lost, added or unclosed markup such as `<b>` or `<0>`, reported as warnings |
 | `plural` | A plural form the target language needs, such as Polish `_many`, reported as warnings |
 
-Use `--only placeholder,icu` for incomplete locales. Exit codes are **0** for a pass, **1** for findings that fail the check and **2** for bad arguments, unreadable files, duplicate keys or invalid input. Warnings fail only with `--strict`. GitHub annotations point at the target key or the nearest existing parent for a missing key. Source ICU errors point at the source.
+Use `--only placeholder,icu` for incomplete locales. An unreadable catalog does not stop the others from being checked, and the exit code is still 2. Exit codes are **0** for a pass, **1** for findings that fail the check and **2** for bad arguments, unreadable files, duplicate keys or invalid input. Warnings fail only with `--strict`. GitHub annotations point at the target key or the nearest existing parent for a missing key. Source ICU errors point at the source.
 
 ### Plural keys
 

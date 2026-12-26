@@ -1,10 +1,13 @@
 #!/usr/bin/env node
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { check, CatalogError, localeOf, rules, syntaxes } from '../lib/check.js';
+import { absentFile, discover } from '../lib/discover.js';
 
 const help = [
   'dizelint [options] SOURCE.json TARGET.json [TARGET2.json ...]',
+  'dizelint [options] FOLDER [FOLDER2 ...]',
+  '  --source-language TAG        Language to compare with in folders (default en)',
   '  --syntax auto|simple|icu     Select message syntax (default auto)',
   '  --locale TAG                 Target language for plural keys (default from file name)',
   '  --only RULE[,RULE...]        Filter by ' + rules.join(', '),
@@ -23,6 +26,7 @@ function escapeFile(value) {
   return escapeData(value).replaceAll(':', '%3A').replaceAll(',', '%2C');
 }
 function describe(issue) {
+  if (issue.absent) return 'translation file does not exist';
   if (['placeholder', 'tag'].includes(issue.code)) {
     const parts = [];
     if (issue.missing.length) parts.push('expected ' + issue.missing.join(', '));
@@ -58,49 +62,74 @@ function baseline(text) {
   return seen;
 }
 
+function isFolder(path) {
+  return statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
+}
+
+function findPairs(paths, values) {
+  const folders = paths.filter(isFolder);
+  if (!folders.length) {
+    if (paths.length < 2) throw new Error(paths.length && !statSync(paths[0], { throwIfNoEntry: false }) ? 'Cannot find ' + paths[0] : help);
+    if (values['source-language'] !== undefined) throw new Error('--source-language needs a folder');
+    const [source, ...targets] = paths;
+    return targets.map(target => ({ source, target }));
+  }
+  if (folders.length < paths.length) throw new Error('Use either folders or files, not both');
+  if (values.locale !== undefined) throw new Error('--locale needs files. Folders take the language from each path');
+  const found = folders.map(folder => discover(folder, values['source-language']));
+  for (const file of found.flatMap(f => f.unknown)) console.error('DizeLint — skipped ' + clean(file) + ', unknown language code');
+  const pairs = found.flatMap(f => f.pairs);
+  return [...new Map(pairs.map(pair => [pair.source + '\0' + pair.target, pair])).values()];
+}
+
 function run() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
       syntax: { type: 'string', default: 'auto' }, format: { type: 'string', default: 'text' },
       strict: { type: 'boolean' }, only: { type: 'string' }, baseline: { type: 'string' }, locale: { type: 'string' },
-      help: { type: 'boolean', short: 'h' }
+      'source-language': { type: 'string' }, help: { type: 'boolean', short: 'h' }
     }
   });
   if (values.help) { console.log(help); return 0; }
-  if (positionals.length < 2) throw new Error(help);
+  if (!positionals.length) throw new Error(help);
   if (!syntaxes.includes(values.syntax)) throw new Error('Unknown syntax ' + values.syntax);
   if (!['text', 'json', 'github'].includes(values.format)) throw new Error('Unknown format ' + values.format);
   const selected = values.only === undefined ? rules : values.only.split(',').map(code => code.trim());
   if (!selected.every(code => rules.includes(code))) throw new Error('Choose from ' + rules.join(', '));
   if (values.locale !== undefined && localeOf(values.locale) === undefined) throw new Error('Unknown locale ' + values.locale);
-  const [source, ...targets] = positionals;
   const read = file => {
     const data = readFileSync(file);
     try { return new TextDecoder('utf-8', { fatal: true }).decode(data); }
     catch { throw new Error('Invalid UTF-8 in ' + file); }
   };
-  const base = read(source);
+  const pairs = findPairs(positionals, values);
   const previous = values.baseline === undefined ? new Set() : baseline(read(values.baseline));
-  let failed = false;
-  const reports = targets.map(target => {
-    let result;
-    try { result = check(base, read(target), { syntax: values.syntax, locale: values.locale ? localeOf(values.locale) : localeOf(target) }); }
-    catch (e) {
-      if (e instanceof CatalogError) throw new Error((e.side === 'source' ? source : target) + ':' + e.line + ' ' + e.detail);
-      throw e;
+  const reports = [], problems = new Set();
+  let failed = false, base, loaded;
+  for (const { source, target, locale, absent } of pairs) {
+    // One unreadable file must not hide the findings in the others.
+    try {
+      if (loaded !== source) { base = read(source); loaded = source; }
+      const options = { syntax: values.syntax, locale: localeOf(values.locale ?? locale ?? target) };
+      const result = check(base, absent ? '{}' : read(target), options);
+      const found = absent ? [absentFile] : result.issues;
+      const issues = found.filter(i => selected.includes(i.code) && !previous.has(identity(source, target, i)));
+      if (issues.some(i => values.strict || i.severity === 'error')) failed = true;
+      reports.push({ source, target, checked: result.checked, issues });
+    } catch (e) {
+      problems.add(e instanceof CatalogError ? (e.side === 'source' ? source : target) + ':' + e.line + ' ' + e.detail : e.message);
     }
-    const issues = result.issues.filter(i => selected.includes(i.code) && !previous.has(identity(source, target, i)));
-    if (issues.some(i => values.strict || i.severity === 'error')) failed = true;
-    return { source, target, checked: result.checked, issues };
-  });
+  }
   if (values.format === 'json') console.log(JSON.stringify(reports, null, 2));
   else for (const report of reports) {
+    const { source } = report;
     console.log('DizeLint · ' + clean(report.target) + ' · ' + report.checked + ' checked · ' + report.issues.length + ' findings');
     for (const issue of report.issues) {
-      const file = issue.side === 'source' ? source : report.target;
+      // GitHub cannot annotate a file that does not exist.
+      const file = issue.side === 'source' || (issue.absent && values.format === 'github') ? source : report.target;
       const line = issue.side === 'source' ? issue.sourceLine : issue.line;
-      const description = issue.code + ' ' + issue.pointer + ' — ' + describe(issue);
+      const description = issue.code + ' ' + (issue.pointer && issue.pointer + ' ') + '— ' + describe(issue);
       if (values.format === 'github') {
         const severity = values.strict ? 'error' : issue.severity;
         console.log('::' + severity + ' file=' + escapeFile(file) + ',line=' + line + ',title=DizeLint::' + escapeData(description));
@@ -109,7 +138,8 @@ function run() {
       }
     }
   }
-  return failed ? 1 : 0;
+  for (const problem of problems) console.error('DizeLint — ' + clean(problem));
+  return problems.size ? 2 : failed ? 1 : 0;
 }
 
 try { process.exitCode = run(); }
