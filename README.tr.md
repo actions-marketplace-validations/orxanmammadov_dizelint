@@ -38,6 +38,8 @@ node bin/dizelint.js examples/en.json examples/tr.json --only placeholder,icu
 
 `--format github` ile GitHub Actions üzerinde satır açıklamaları oluşturabilirsin. Eski bulguları bir kez `--format json` ile kaydet. Sonraki denetimlerde `--baseline önceki.json` ile yalnızca yeni sorunları gör. Dosya yollarını değiştirme.
 
+Basit modda `{ad}`, `{{ad}}`, `%s`, `%d`, Python’un `%(ad)s` biçimi ve `{0:N2}` gibi .NET yuvaları değişken sayılır. `%50si` gibi ek almış yüzdeler değişken sayılmaz.
+
 Denetim çevirinin anlamını değerlendirmez. ICU çoğul kategorileri dillere göre değişebilir. Araç değişkenleri tüm ileti düzeyinde karşılaştırır. Her dalı ve sonucu uygulamada ayrıca dene.
 
 [MIT lisansı](LICENSE) · [Katkı rehberi](CONTRIBUTING.md)

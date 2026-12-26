@@ -94,3 +94,24 @@ test('demo covers both failing and passing catalogs', () => {
   assert.equal(check(file('examples/en.json'),file('examples/tr.json')).issues.length,5);
   assert.equal(check(file('examples/en.json'),file('examples/az.json')).issues.length,0);
 });
+
+test('python named slots must keep their names', () => {
+  const [issue] = check('{"a":"Hello %(name)s"}', '{"a":"Salam %(ad)s"}').issues;
+  assert.equal(issue.code, 'placeholder');
+  assert.equal(issue.suggestion, 'Salam %(name)s');
+});
+
+test('formatted .NET slots are variables, their format may change', () => {
+  const [issue] = check('{"a":"Total {0:N2}"}', '{"a":"Cəmi"}').issues;
+  assert.deepEqual(issue.missing, ['{0:N2}']);
+  assert.deepEqual(check('{"a":"Due {0:d}"}', '{"a":"Son tarix {0:D}"}').issues, []);
+  assert.deepEqual(check('{"a":"Row {0}"}', '{"a":"Sətir {0:N0}"}').issues, []);
+});
+
+test('a percentage with a Turkish or Azerbaijani suffix is not a printf slot', () => {
+  for (const target of ['Yarısı: %50si', '%20dən az', '%100den fazla']) {
+    assert.deepEqual(check('{"a":"Half"}', JSON.stringify({ a: target })).issues, []);
+  }
+  assert.equal(check('{"a":"%ds left"}', '{"a":"qaldı"}').issues[0].code, 'placeholder');
+  assert.equal(check('{"a":"Pad %5s"}', '{"a":"Boşluq"}').issues[0].code, 'placeholder');
+});

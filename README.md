@@ -108,7 +108,7 @@ Inputs are UTF-8 JSON objects, nested up to 100 levels. Each issue includes a ty
 
 ## Scope and trade-offs
 
-- **Auto** selects ICU when either side contains a typed ICU argument. Otherwise **simple** recognizes common brace forms, including `{{name}}`, `{0}` and `{name}`, and a subset of printf slots such as `%s`, `%d` and `%2$s`. It checks repeated variables and allows named arguments to move. Literal code examples may need manual review.
+- **Auto** selects ICU when either side contains a typed ICU argument. Otherwise **simple** recognizes common brace forms, including `{{name}}`, `{0}` and `{name}`, a subset of printf slots such as `%s`, `%d` and `%2$s`, Python's `%(name)s` and formatted .NET slots such as `{0:N2}` (the format itself may change). A percentage followed by a suffix, as in Turkish `%50si`, is left alone. It checks repeated variables and allows named arguments to move. Literal code examples may need manual review.
 - **ICU** uses FormatJS and compares argument names and types, select labels, plural offsets and exact-number branches. It allows language-specific plural categories. The comparison is across the whole message. It does not validate each branch separately, HTML tags, number styles or the placement of `#`.
 - The checker does not judge meaning, translate text or infer language-specific plural key suffixes. Check suggested replacements in the application. Only one-for-one simple token changes receive suggestions.
 
