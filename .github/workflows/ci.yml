@@ -21,3 +21,24 @@ jobs:
       - run: node bin/dizelint.js web/en.json web/tr.json --strict --format github
       - run: npm run build
       - run: git diff --exit-code -- index.html THIRD_PARTY.txt
+  examples:
+    name: Table of languages
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The Turkish example contains mistakes on purpose, so this step has to fail.
+      - id: examples
+        uses: ./
+        continue-on-error: true
+        with:
+          directory: examples
+      - name: Expect the mistakes to be found
+        env:
+          OUTCOME: ${{ steps.examples.outcome }}
+        run: |
+          test "$OUTCOME" = failure
+          # 1 means findings, 2 means that a file could not be checked.
+          node review.cjs examples || test $? -eq 1
