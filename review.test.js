@@ -44,7 +44,7 @@ test('action works in a clean workspace with spaces in filenames and no dependen
   writeFileSync(join(cwd,'en.json'),json(base));
   writeFileSync(join(cwd,'tr test.json'),json(mixed));
   writeFileSync(join(cwd,'az.json'),json(fixed));
-  const env = { ...process.env, GITHUB_WORKSPACE:cwd, INPUT_SOURCE:'en.json',
+  const env = { ...process.env, GITHUB_STEP_SUMMARY:'', GITHUB_WORKSPACE:cwd, INPUT_SOURCE:'en.json',
     INPUT_TARGETS:'tr test.json\r\naz.json', INPUT_COPIED:'true', INPUT_COVERAGE:'false', INPUT_SYNTAX:'auto' };
   const run = () => spawnSync(process.execPath,['review.cjs'],{env,cwd,encoding:'utf8'});
   const result = run();

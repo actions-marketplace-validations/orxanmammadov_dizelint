@@ -29,7 +29,7 @@ function project(t, files) {
     mkdirSync(dirname(join(cwd, name)), { recursive:true });
     writeFileSync(join(cwd, name), text);
   }
-  return (file, args = [], env = {}) => spawnSync(process.execPath, [join(root, file), ...args], { cwd, encoding:'utf8', env:{ ...process.env, ...env } });
+  return (file, args = [], env = {}) => spawnSync(process.execPath, [join(root, file), ...args], { cwd, encoding:'utf8', env:{ ...process.env, GITHUB_STEP_SUMMARY:'', ...env } });
 }
 const files = {
   'dizelint.config.json': '{"folders":["lang"],"ignore":["vendor"],"only":["placeholder","extra"]}',

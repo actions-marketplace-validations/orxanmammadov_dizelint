@@ -54,7 +54,7 @@ function workspace(t, files) {
   return cwd;
 }
 const script = path => fileURLToPath(new URL('../' + path, import.meta.url));
-const start = (file, cwd, args, env) => spawnSync(process.execPath, [script(file), ...args], { cwd, encoding:'utf8', env:{ ...process.env, ...env } });
+const start = (file, cwd, args, env) => spawnSync(process.execPath, [script(file), ...args], { cwd, encoding:'utf8', env:{ ...process.env, GITHUB_STEP_SUMMARY:'', ...env } });
 const files = {
   'l/en/a.json':'{"k":"{name}"}', 'l/en/b.json':'{"k":"x"}', 'l/tr/a.json':'{"k":"{ad}"}', 'l/az/a.json':'{"k":"{name}"}', 'l/az/b.json':'{"k":"y"}',
   'l/node_modules/en.json':'{}', 'l/node_modules/tr.json':'{', 'empty/x.json':'{}'

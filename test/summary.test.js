@@ -18,7 +18,7 @@ function project(t, files) {
   }
   return {
     text: name => readFileSync(join(cwd, name), 'utf8'), path: name => join(cwd, name),
-    run: (file, args = [], env = {}) => spawnSync(process.execPath, [join(root, file), ...args], { cwd, encoding:'utf8', env:{ ...process.env, ...env } })
+    run: (file, args = [], env = {}) => spawnSync(process.execPath, [join(root, file), ...args], { cwd, encoding:'utf8', env:{ ...process.env, GITHUB_STEP_SUMMARY:'', ...env } })
   };
 }
 
