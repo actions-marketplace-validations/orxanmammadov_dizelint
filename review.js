@@ -1,8 +1,9 @@
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { resolve, relative, isAbsolute, sep } from 'node:path';
 import { parse, TYPE } from '@formatjs/icu-messageformat-parser';
-import { CatalogError, check, localeOf, pointer } from './lib/check.js';
+import { CatalogError, check, formatOf, localeOf, pointer } from './lib/check.js';
 import { absentFile, discover } from './lib/discover.js';
+import { ignoring } from './lib/config.js';
 
 // Compare literal slots inside like-for-like ICU cases. Restrict matches to
 // phrases or the words immediately surrounding #. Names and units can match
@@ -41,11 +42,11 @@ export function copiedCases(source, target) {
   return [...matches];
 }
 
-export function review(source, target, { syntax = 'auto', coverage = false, copied = true, locale } = {}) {
-  const result = check(source, target, { syntax, locale });
+export function review(source, target, { syntax = 'auto', coverage = false, copied = true, locale, format = 'json' } = {}) {
+  const result = check(source, target, { syntax, locale, format });
   const problems = new Set(result.issues.filter(issue => issue.code !== 'tag').map(issue => issue.pointer));
   const issues = result.issues.filter(i => coverage || !['missing', 'extra', 'plural'].includes(i.code));
-  if (!copied || syntax === 'simple') return issues;
+  if (!copied || format !== 'json' || syntax === 'simple') return issues;
 
   function visit(a, b, path) {
     const location = pointer(path);
@@ -73,17 +74,17 @@ function inWorkspace(root, path) {
 }
 
 export function readCatalog(root, path) {
-  if (isAbsolute(path) || !/\.json$/i.test(path)) throw new Error('Expected a relative .json path');
+  if (isAbsolute(path) || !/\.(?:json|php)$/i.test(path)) throw new Error('Expected a relative .json or .php path');
   const file = inWorkspace(root, path);
   if (!statSync(file).isFile()) throw new Error('Catalog must be a file inside the workspace');
   return new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(file));
 }
 
-function folderPairs(root, folder, language) {
+function folderPairs(root, folder, language, ignored) {
   if (isAbsolute(folder)) throw new Error('Expected a relative folder');
   if (!statSync(inWorkspace(root, folder)).isDirectory()) throw new Error('Expected a folder, or a source and its translations');
   const prefix = relative(root, resolve(root, folder)).split(sep).join('/');
-  return discover(inWorkspace(root, folder), language, prefix);
+  return discover(inWorkspace(root, folder), language, { shown: prefix, ignored });
 }
 
 function escape(value) {
@@ -110,8 +111,9 @@ export function run(args, env) {
   const folder = action ? env.INPUT_DIRECTORY?.trim() : (!targets.length && source);
   if (folder) {
     if (action && (source || targets.length)) throw new Error('Set either directory or source and targets');
-    const found = folderPairs(root, folder, (action && env['INPUT_SOURCE-LANGUAGE']?.trim()) || undefined);
-    for (const file of found.unknown) console.log('DizeLint · skipped ' + escape(file) + ', unknown language code');
+    const found = folderPairs(root, folder, (action && env['INPUT_SOURCE-LANGUAGE']?.trim()) || undefined,
+      ignoring((action ? env.INPUT_IGNORE ?? '' : '').split(/\r?\n/).map(line => line.trim()).filter(Boolean)));
+    for (const { file, reason } of found.skipped) console.log('DizeLint · skipped ' + escape(file) + ', ' + reason);
     pairs = found.pairs;
   } else {
     if (!source || !targets.length) throw new Error('Usage: node review.cjs folder, or node review.cjs source.json target.json [more.json ...]');
@@ -122,8 +124,10 @@ export function run(args, env) {
   for (const { source, target, locale, absent } of pairs) {
     let findings;
     try {
+      const format = formatOf(source);
+      if (format !== formatOf(target)) throw new Error('Source and translation formats differ');
       findings = absent ? (options.coverage ? [absentFile] : [])
-        : review(readCatalog(root, source), readCatalog(root, target), { ...options, locale: localeOf(locale ?? target) });
+        : review(readCatalog(root, source), readCatalog(root, target), { ...options, format, locale: localeOf(locale ?? target) });
     } catch (error) {
       problems.add(error instanceof CatalogError
         ? (error.side === 'source' ? source : target) + ':' + error.line + ' ' + error.detail : target + ' — ' + error.message);

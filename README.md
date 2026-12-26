@@ -2,7 +2,7 @@
 
 [**Download the offline app**](https://github.com/orxanmammadov/dizelint/raw/refs/heads/main/index.html) · [Türkçe](README.tr.md) · [Contributing](CONTRIBUTING.md)
 
-Find broken variables and missing keys in translated JSON before a release. Review suggested edits in your browser, or check a set of catalogs in CI. Both use the same JavaScript engine.
+Find broken variables and missing keys in translated JSON and PHP language files before a release. Review suggested JSON edits in your browser, or check a set of catalogs in CI. Both use the same JavaScript engine.
 
 For example, translating `{{city}}` as `{{şehir}}` breaks the connection to the application. Moving a percent sign from `{percent}%` to `%{percent}` is fine. DizeLint flags the first change and accepts the second.
 
@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: orxanmammadov/dizelint@v0.4.0
+      - uses: orxanmammadov/dizelint@v0.5.0
         with:
           source: locales/en.json
           targets: |
@@ -77,11 +77,11 @@ node bin/dizelint.js examples
 The first comparison passes. The second finds two variable problems and returns exit code 1. The third checks every translation in the folder. To use the CLI from other directories, run `npm link` in your checkout or install an archive built with `npm pack`.
 
 ```text
-dizelint [--syntax auto|simple|icu] [--only RULES] [--strict] [--locale TAG]
+dizelint [--syntax auto|simple|icu|laravel] [--only RULES] [--strict] [--locale TAG]
          [--format text|json|github] [--baseline REPORT.json]
-         SOURCE.json TARGET.json [MORE.json ...]
+         [--config FILE] SOURCE TARGET [MORE ...]
 
-dizelint [options] [--source-language TAG] FOLDER [MORE_FOLDERS ...]
+dizelint [options] [--source-language TAG] [--ignore PATTERN] FOLDER [MORE_FOLDERS ...]
 ```
 
 ### Check a whole folder
@@ -92,7 +92,7 @@ dizelint [options] [--source-language TAG] FOLDER [MORE_FOLDERS ...]
 - one folder per language, `en/common.json` and `tr/common.json`, at any depth
 - a language inside the file name, `en.common.json` or `messages.en.json`
 
-With one folder per language, a file that a language lacks entirely is reported as one `missing` finding. Use `--source-language de` when the reference is not English. Hidden folders, `node_modules` and symbolic links are skipped. Files that look like a translation but have an unknown language code are named on standard error. A folder without any pair is an error, so a wrong path cannot pass unnoticed.
+With one folder per language, a file that a language lacks entirely is reported as one `missing` finding. Use `--source-language de` when the reference is not English. Hidden folders, `node_modules` and symbolic links are skipped. Composer's `vendor` folder is skipped too, while Laravel's `lang/vendor` is checked. Files with an unknown language code and PHP files without an array are named on standard error. Only translations with findings are listed, followed by a total. A folder without any pair is an error, so a wrong path cannot pass unnoticed.
 
 | Rule | Checks |
 | --- | --- |
@@ -112,6 +112,28 @@ Use `--only placeholder,icu` for incomplete locales. An unreadable catalog does 
 Catalogs with one key per plural form (`day_one`, `day_other`, or nested `one` and `other`) follow the rules of the target language. Japanese does not need `day_one`, and a Russian `day_few` is compared with the source's `day_other`. A translation may write "one day" without `{{count}}` only where that form covers a single number. In Russian, `one` also means 21, so the variable must stay.
 
 The language comes from the file name or its folder, for example `tr.json`, `messages.az.json` or `locales/pt_BR/common.json`. Set `--locale` when the path does not say it.
+
+### PHP language files
+
+Files such as `lang/en/auth.php` that contain `return [ … ];` are read as data. DizeLint never runs PHP. Strings, joined strings, numbers and nested arrays are understood. A value that needs PHP to compute, such as `env('NAME')`, only has to exist.
+
+Laravel's `:name` variables are compared without regard to case, order or repetition, because `:name`, `:Name` and `:NAME` print the same value. Suffixes such as `:nameın` keep working in Laravel and are accepted. Use `--syntax laravel` for Laravel's JSON files, where a colon could otherwise be plain text.
+
+### Keep settings in a file
+
+Put `dizelint.config.json` in the folder where you run the command, then run `dizelint` without arguments.
+
+```json
+{
+  "folders": ["lang", "resources/js/locales"],
+  "sourceLanguage": "en",
+  "ignore": ["lang/vendor", "**/drafts/*.json"],
+  "only": ["placeholder", "icu", "tag"],
+  "strict": true
+}
+```
+
+`syntax` and `baseline` can be set too. Command line options win over the file, and `--ignore` adds to its list. A pattern without a slash matches a file or folder name anywhere. Other patterns match the path as DizeLint prints it. An unknown setting is an error, so typos cannot disable a check. The GitHub Action does not read this file. It has its own `ignore` input.
 
 ### Introduce checks to a project with existing issues
 
@@ -133,7 +155,7 @@ const result = check('{"greeting":"Hi {name}"}', '{"greeting":"Selam {ad}"}');
 console.log(result.issues[0].suggestion); // Selam {name}
 ```
 
-Inputs are UTF-8 JSON objects, nested up to 100 levels. Each issue includes a typed path, a JSON Pointer and one-based line numbers. The checked count tracks source leaves, counting a type mismatch once and skipping that subtree. Extra subtrees yield one warning each.
+Pass `{ format: 'php' }` as the third argument for PHP text. Inputs are UTF-8 JSON objects or PHP arrays, nested up to 100 levels. Each issue includes a typed path, a JSON Pointer and one-based line numbers. The checked count tracks source leaves, counting a type mismatch once and skipping that subtree. Extra subtrees yield one warning each.
 
 ## Scope and trade-offs
 

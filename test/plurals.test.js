@@ -43,3 +43,7 @@ test('nested and ordinal forms', () => {
   assert.deepEqual(codes({ d: { one: 'One', other: 'Other', title: 'x' } }, { d: { other: 'O', title: 'x' } }, 'ja'), ['missing /d/one']);
   assert.deepEqual(codes({ p_ordinal_one: '{{count}}st', p_ordinal_two: '{{count}}nd', p_ordinal_other: '{{count}}th' }, { p_ordinal_other: '{{count}}.' }, 'tr'), []);
 });
+test('a name ending in _other is not a plural', () => {
+  assert.deepEqual(codes({ close_other: 'Close others' }, { close_other: 'أغلق' }, 'ar'), []);
+  assert.deepEqual(codes({ close_other: 'Close others' }, {}, 'ja'), ['missing /close_other']);
+});

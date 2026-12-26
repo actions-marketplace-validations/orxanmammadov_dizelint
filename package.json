@@ -1,6 +1,6 @@
 {
   "name": "dizelint",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Review missing translations, placeholders and ICU selectors in JSON locale files, offline or in CI.",
   "license": "MIT",
   "type": "module",

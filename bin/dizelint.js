@@ -1,14 +1,17 @@
 #!/usr/bin/env node
-import { readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { check, CatalogError, localeOf, rules, syntaxes } from '../lib/check.js';
+import { check, CatalogError, formatOf, localeOf, rules, syntaxes } from '../lib/check.js';
 import { absentFile, discover } from '../lib/discover.js';
+import { ignoring, parseConfig } from '../lib/config.js';
 
 const help = [
-  'dizelint [options] SOURCE.json TARGET.json [TARGET2.json ...]',
+  'dizelint [options] SOURCE TARGET [TARGET2 ...]    JSON or PHP language files',
   'dizelint [options] FOLDER [FOLDER2 ...]',
   '  --source-language TAG        Language to compare with in folders (default en)',
-  '  --syntax auto|simple|icu     Select message syntax (default auto)',
+  '  --ignore PATTERN             Skip paths in folders, repeatable (* and ** allowed)',
+  '  --config FILE                Settings (default dizelint.config.json, if present)',
+  '  --syntax auto|simple|icu|laravel  Select message syntax (default auto)',
   '  --locale TAG                 Target language for plural keys (default from file name)',
   '  --only RULE[,RULE...]        Filter by ' + rules.join(', '),
   '  --baseline REPORT.json       Ignore findings in a previous JSON report',
@@ -62,6 +65,13 @@ function baseline(text) {
   return seen;
 }
 
+const EMPTY = { json: '{}', php: '<?php return [];' };
+function formatFor(source, target) {
+  const format = formatOf(source);
+  if (format !== formatOf(target)) throw new Error('Cannot compare ' + source + ' with ' + target + ', the formats differ');
+  return format;
+}
+
 function isFolder(path) {
   return statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
 }
@@ -76,8 +86,8 @@ function findPairs(paths, values) {
   }
   if (folders.length < paths.length) throw new Error('Use either folders or files, not both');
   if (values.locale !== undefined) throw new Error('--locale needs files. Folders take the language from each path');
-  const found = folders.map(folder => discover(folder, values['source-language']));
-  for (const file of found.flatMap(f => f.unknown)) console.error('DizeLint — skipped ' + clean(file) + ', unknown language code');
+  const found = folders.map(folder => discover(folder, values['source-language'], { ignored: ignoring(values.ignore) }));
+  for (const { file, reason } of found.flatMap(f => f.skipped)) console.error('DizeLint — skipped ' + clean(file) + ', ' + reason);
   const pairs = found.flatMap(f => f.pairs);
   return [...new Map(pairs.map(pair => [pair.source + '\0' + pair.target, pair])).values()];
 }
@@ -86,24 +96,35 @@ function run() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
-      syntax: { type: 'string', default: 'auto' }, format: { type: 'string', default: 'text' },
+      syntax: { type: 'string' }, format: { type: 'string', default: 'text' },
       strict: { type: 'boolean' }, only: { type: 'string' }, baseline: { type: 'string' }, locale: { type: 'string' },
-      'source-language': { type: 'string' }, help: { type: 'boolean', short: 'h' }
+      'source-language': { type: 'string' }, ignore: { type: 'string', multiple: true }, config: { type: 'string' }, help: { type: 'boolean', short: 'h' }
     }
   });
   if (values.help) { console.log(help); return 0; }
-  if (!positionals.length) throw new Error(help);
-  if (!syntaxes.includes(values.syntax)) throw new Error('Unknown syntax ' + values.syntax);
-  if (!['text', 'json', 'github'].includes(values.format)) throw new Error('Unknown format ' + values.format);
-  const selected = values.only === undefined ? rules : values.only.split(',').map(code => code.trim());
-  if (!selected.every(code => rules.includes(code))) throw new Error('Choose from ' + rules.join(', '));
-  if (values.locale !== undefined && localeOf(values.locale) === undefined) throw new Error('Unknown locale ' + values.locale);
   const read = file => {
     const data = readFileSync(file);
     try { return new TextDecoder('utf-8', { fatal: true }).decode(data); }
     catch { throw new Error('Invalid UTF-8 in ' + file); }
   };
-  const pairs = findPairs(positionals, values);
+  const configFile = values.config ?? (existsSync('dizelint.config.json') ? 'dizelint.config.json' : undefined);
+  const config = configFile === undefined ? {} : parseConfig(read(configFile), configFile);
+  const paths = positionals.length ? positionals : config.folders ?? [];
+  if (!paths.length) throw new Error(help);
+  const folders = paths.some(isFolder);
+  // Options on the command line win over the file.
+  if (folders) values['source-language'] ??= config.sourceLanguage;
+  values.ignore = [...(config.ignore ?? []), ...(values.ignore ?? [])];
+  values.only ??= config.only?.join(',');
+  values.syntax ??= config.syntax ?? 'auto';
+  values.strict ??= config.strict;
+  values.baseline ??= config.baseline;
+  if (!syntaxes.includes(values.syntax)) throw new Error('Unknown syntax ' + values.syntax);
+  if (!['text', 'json', 'github'].includes(values.format)) throw new Error('Unknown format ' + values.format);
+  const selected = values.only === undefined ? rules : values.only.split(',').map(code => code.trim());
+  if (!selected.every(code => rules.includes(code))) throw new Error('Choose from ' + rules.join(', '));
+  if (values.locale !== undefined && localeOf(values.locale) === undefined) throw new Error('Unknown locale ' + values.locale);
+  const pairs = findPairs(paths, values);
   const previous = values.baseline === undefined ? new Set() : baseline(read(values.baseline));
   const reports = [], problems = new Set();
   let failed = false, base, loaded;
@@ -111,8 +132,8 @@ function run() {
     // One unreadable file must not hide the findings in the others.
     try {
       if (loaded !== source) { base = read(source); loaded = source; }
-      const options = { syntax: values.syntax, locale: localeOf(values.locale ?? locale ?? target) };
-      const result = check(base, absent ? '{}' : read(target), options);
+      const options = { format: formatFor(source, target), syntax: values.syntax, locale: localeOf(values.locale ?? locale ?? target) };
+      const result = check(base, absent ? EMPTY[options.format] : read(target), options);
       const found = absent ? [absentFile] : result.issues;
       const issues = found.filter(i => selected.includes(i.code) && !previous.has(identity(source, target, i)));
       if (issues.some(i => values.strict || i.severity === 'error')) failed = true;
@@ -124,6 +145,7 @@ function run() {
   if (values.format === 'json') console.log(JSON.stringify(reports, null, 2));
   else for (const report of reports) {
     const { source } = report;
+    if (folders && !report.issues.length) continue;
     console.log('DizeLint · ' + clean(report.target) + ' · ' + report.checked + ' checked · ' + report.issues.length + ' findings');
     for (const issue of report.issues) {
       // GitHub cannot annotate a file that does not exist.
@@ -137,6 +159,13 @@ function run() {
         console.log('  ' + clean(file) + ':' + line + '  ' + issue.severity + '  ' + clean(description));
       }
     }
+  }
+  if (folders && values.format !== 'json') {
+    const all = reports.flatMap(r => r.issues);
+    const errors = all.filter(i => i.severity === 'error').length;
+    const total = reports.reduce((sum, r) => sum + r.checked, 0);
+    console.log('DizeLint · ' + reports.length + ' translations · ' + total + ' checked · ' +
+      errors + ' errors · ' + (all.length - errors) + ' warnings');
   }
   for (const problem of problems) console.error('DizeLint — ' + clean(problem));
   return problems.size ? 2 : failed ? 1 : 0;

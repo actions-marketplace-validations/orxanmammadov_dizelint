@@ -1,20 +1,22 @@
 name: DizeLint locale review
-description: Check JSON translations and flag potentially untranslated ICU branches without installing project dependencies.
+description: Check JSON and PHP translations and flag potentially untranslated ICU branches without installing project dependencies.
 branding:
   icon: globe
   color: purple
 inputs:
   directory:
-    description: Folder with all JSON catalogs. Replaces source and targets
+    description: Folder with all JSON or PHP catalogs. Replaces source and targets
   source-language:
     description: Language to compare with when directory is set
     default: en
+  ignore:
+    description: Paths to skip when directory is set, one pattern per line
   source:
-    description: Reference JSON path relative to the repository root
+    description: Reference JSON or PHP path relative to the repository root
   targets:
-    description: Translation JSON paths, one per line
+    description: Translation paths, one per line
   syntax:
-    description: Message format (auto, icu, simple)
+    description: Message format (auto, icu, simple, laravel)
     default: auto
   coverage:
     description: Fail on missing translations and warn on extra keys

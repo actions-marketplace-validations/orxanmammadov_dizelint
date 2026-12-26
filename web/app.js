@@ -147,7 +147,7 @@ function render() {
     '<span class="stat warn">' + warns + ' ' + (warns === 1 && lang ? 'warning' : t('warnings')) + '</span>' +
     '<div class="spacer"></div><button id="undo" class="quiet" ' + (undone.length ? '' : 'disabled') + '>' + icon('undo') + t('undo') + '</button>' +
     '<label class="format"><span>' + t('format') + '</span><select id="syntax" aria-label="' + t('format') + '">' +
-    syntaxes.map(s => '<option value="' + s + '">' + (s === 'icu' ? 'ICU' : t(s)) + '</option>').join('') + '</select></label>');
+    syntaxes.map(s => '<option value="' + s + '">' + ({ icu: 'ICU', laravel: 'Laravel' }[s] ?? t(s)) + '</option>').join('') + '</select></label>');
   $('syntax').value = syntax;
   $('syntax').onchange = e => { syntax = e.target.value; resetFilters(); render(); };
   $('undo').onclick = () => { const previous = undone.pop(); files.target.text = previous.text; active = previous.active; render(); toast(t('back')); };
