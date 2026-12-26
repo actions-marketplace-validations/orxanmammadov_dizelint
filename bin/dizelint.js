@@ -18,7 +18,7 @@ const help = [
   '  --only RULE[,RULE...]        Filter by ' + rules.join(', '),
   '  --baseline REPORT.json       Ignore findings in a previous JSON report',
   '  --format text|json|github|table|markdown  Findings, or a table of languages (default text)',
-  '  --fix                        Correct renamed variables in JSON translations',
+  '  --fix                        Correct renamed variables in JSON and ARB translations',
   '  --strict                     Fail on warnings too',
   '  -h, --help                   Show help',
   'Exit 0 = clean or warnings only, 1 = findings, 2 = input/usage error.'
@@ -151,7 +151,7 @@ function run() {
       const wanted = found => found.filter(i => selected.includes(i.code) && !previous.has(identity(source, target, i)));
       const text = absent ? emptyCatalog[options.format] : read(target);
       let result = check(base, text, options);
-      if (values.fix && !absent && options.format === 'json') {
+      if (values.fix && !absent && ['json', 'arb'].includes(options.format)) {
         const { text: corrected, count } = fixAll(text, wanted(result.issues));
         if (count) {
           result = check(base, corrected, options);

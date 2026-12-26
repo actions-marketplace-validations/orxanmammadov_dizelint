@@ -22,6 +22,9 @@ function samples() {
 }
 // Every pair has a source, a target and its latest result. "files" is the pair on screen.
 let pairs = samples(), files = pairs[0], folder = null;
+// Flutter's .arb files are JSON with extra keys for descriptions.
+const isCatalog = name => /\.(?:json|arb)$/i.test(name);
+const formatFor = (...names) => names.some(name => /\.arb$/i.test(name)) ? 'arb' : 'json';
 const parse = text => JSON.parse(text.replace(/^\uFEFF/, ''));
 let result, data, active, filtered, sample = true, syntax = 'auto', timer, run = 0;
 const dirty = () => pairs.some(pair => pair.target.text !== pair.target.saved);
@@ -62,12 +65,12 @@ function download(name, content) {
 
 function analyse(pair) {
   try {
-    pair.result = check(pair.source.text, pair.target.text, { syntax,
+    pair.result = check(pair.source.text, pair.target.text, { syntax, format: formatFor(pair.source.name, pair.target.name),
       sourceLocale: localeOf(pair.source.name), locale: localeOf(pair.locale ?? pair.target.name) });
     pair.error = null;
   } catch (error) {
     // An unreadable translation still counts as work to do.
-    const checked = error.side === 'target' ? check(pair.source.text, '{}').checked : 0;
+    const checked = error.side === 'target' ? check(pair.source.text, '{}', { format: formatFor(pair.source.name) }).checked : 0;
     pair.result = { checked, issues: [] };
     pair.error = error;
   }
@@ -100,14 +103,14 @@ function load(side, text, filename, typed) {
   if (new Blob([text]).size > 5000000) throw new Error(t('limit'));
   // Text typed for one file of a project stays in that project.
   if (typed && !sample && pairs.length > 1) {
-    check(side === 'source' ? text : '{}', side === 'target' ? text : '{}', { syntax });
+    check(side === 'source' ? text : '{}', side === 'target' ? text : '{}', { syntax, format: formatFor(files[side].name) });
     if (side === 'target') remember();
     files[side].text = text;
     if (side === 'source') files.source.saved = text;
     analyseAll(pairs.filter(pair => pair[side] === files[side])).then(done => done && render());
     return true;
   }
-  check(side === 'source' ? text : files.source.text, side === 'target' ? text : files.target.text, { syntax });
+  check(side === 'source' ? text : files.source.text, side === 'target' ? text : files.target.text, { syntax, format: formatFor(filename) });
   if ((side === 'target' || pairs.length > 1) && dirty() && !confirm(t('discard'))) return false;
   const pair = { source: files.source, target: files.target, [side]: entry(filename, text) };
   run++;
@@ -120,7 +123,7 @@ function load(side, text, filename, typed) {
 // Read only the files that belong to a pair. "found" maps paths to File objects.
 async function openMany(found, language) {
   try {
-    const paths = [...found.keys()].filter(path => /\.json$/i.test(path) && !/(?:^|\/)(?:node_modules|\.[^/]*)\//.test(path));
+    const paths = [...found.keys()].filter(path => isCatalog(path) && !/(?:^|\/)(?:node_modules|\.[^/]*)\//.test(path));
     const languages = language ? [language] : languagesIn(paths);
     let source, matched = [];
     for (source of languages) {
@@ -161,13 +164,12 @@ async function dropped(transfer) {
   const pending = items.map(item => modern ? item.getAsFileSystemHandle() : item.webkitGetAsEntry?.());
   const found = new Map();
   const skip = name => name === 'node_modules' || name.startsWith('.');
-  const json = name => /\.json$/i.test(name);
   async function visitHandle(handle, path) {
-    if (handle.kind === 'file') { if (json(path)) found.set(path, await handle.getFile()); }
+    if (handle.kind === 'file') { if (isCatalog(path)) found.set(path, await handle.getFile()); }
     else if (!skip(handle.name)) for await (const child of handle.values()) await visitHandle(child, path + '/' + child.name);
   }
   async function visitEntry(item, path) {
-    if (item.isFile) { if (json(path)) found.set(path, await new Promise((resolve, reject) => item.file(resolve, reject))); }
+    if (item.isFile) { if (isCatalog(path)) found.set(path, await new Promise((resolve, reject) => item.file(resolve, reject))); }
     else if (!skip(item.name)) {
       const reader = item.createReader();
       for (;;) {
@@ -247,7 +249,7 @@ function rawEditor(side) {
   $('browse').onclick = () => $(side + 'File').click();
   $('use').onclick = () => {
     try {
-      if (load(side, $('raw').value, side + '.json', true)) $('modal').close();
+      if (load(side, $('raw').value, side + '.' + formatFor(file.name), true)) $('modal').close();
     } catch (e) { $('invalid').textContent = t('validate') + ' ' + e.message; }
   };
 }
@@ -258,7 +260,7 @@ function fileBox(side) {
     '<div class="file-info"><div class="label">' + t(side) + '</div><strong dir="auto">' + esc(file.name) + '</strong></div>' +
     '<button class="square" id="' + side + 'Paste"></button>' +
     '<button class="border" id="' + side + 'Pick">' + icon('up') + t('change') + '</button>' +
-    '<input type="file" accept=".json,application/json" multiple hidden id="' + side + 'File">');
+    '<input type="file" accept=".json,.arb,application/json" multiple hidden id="' + side + 'File">');
   button(side + 'Paste', 'edit', t('paste') + ' · ' + t(side));
   $(side + 'Paste').onclick = () => rawEditor(side);
   $(side + 'Pick').onclick = () => $(side + 'File').click();
@@ -392,7 +394,7 @@ function remember() {
 function commit(issue, value) {
   try {
     const updated = edit(files.target.text, issue.path, value);
-    check(files.source.text, updated, { syntax });
+    check(files.source.text, updated, { syntax, format: formatFor(files.source.name, files.target.name) });
     remember();
     files.target.text = updated;
     active = id(filtered[filtered.indexOf(issue) + 1]) ?? id(issue);
@@ -492,7 +494,8 @@ $('report').onclick = () => download('dizelint-report.json', JSON.stringify(pair
   issues: target.absent && target.text === target.saved ? [absentFile] : result.issues
 })), null, 2));
 $('download').onclick = () => {
-  download(files.target.name.split('/').at(-1).replace(/\.json$/i,'') + '.checked.json', files.target.text);
+  const file = files.target.name.split('/').at(-1);
+  download(file.replace(/\.(?:json|arb)$/i, '') + '.checked.' + formatFor(file), files.target.text);
   files.target.saved = files.target.text;
   renderLanguages();
 };

@@ -48,7 +48,7 @@ export function review(source, target, { syntax = 'auto', coverage = false, copi
   onResult?.(result);
   const problems = new Set(result.issues.filter(issue => issue.code !== 'tag').map(issue => issue.pointer));
   const issues = result.issues.filter(i => coverage || !['missing', 'extra', 'plural', 'untranslated'].includes(i.code));
-  if (!copied || format !== 'json' || syntax === 'simple') return issues;
+  if (!copied || !['json', 'arb'].includes(format) || syntax === 'simple') return issues;
 
   function visit(a, b, path) {
     const location = pointer(path);
@@ -63,7 +63,8 @@ export function review(source, target, { syntax = 'auto', coverage = false, copi
       }
     }
   }
-  const json = raw => JSON.parse(raw.replace(/^\uFEFF/, ''));
+  const json = raw => Object.fromEntries(Object.entries(JSON.parse(raw.replace(/^\uFEFF/, '')))
+    .filter(([key]) => format !== 'arb' || !key.startsWith('@')));
   visit(json(source), json(target), []);
   return issues;
 }
@@ -76,7 +77,7 @@ function inWorkspace(root, path) {
 }
 
 export function readCatalog(root, path) {
-  if (isAbsolute(path) || !/\.(?:json|php|ya?ml)$/i.test(path)) throw new Error('Expected a relative .json, .php or .yml path');
+  if (isAbsolute(path) || !/\.(?:json|arb|php|ya?ml)$/i.test(path)) throw new Error('Expected a relative .json, .arb, .php or .yml path');
   const file = inWorkspace(root, path);
   if (!statSync(file).isFile()) throw new Error('Catalog must be a file inside the workspace');
   return new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(file));

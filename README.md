@@ -2,7 +2,7 @@
 
 [**Download the offline app**](https://github.com/orxanmammadov/dizelint/raw/refs/heads/main/index.html) · [Türkçe](README.tr.md) · [Contributing](CONTRIBUTING.md)
 
-Find broken variables and missing keys in translated JSON, PHP and YAML files before a release. Review suggested JSON edits in your browser, or check a set of catalogs in CI. Both use the same JavaScript engine.
+Find broken variables and missing keys in translated JSON, Flutter ARB, PHP and YAML files before a release. Review suggested JSON edits in your browser, or check a set of catalogs in CI. Both use the same JavaScript engine.
 
 For example, translating `{{city}}` as `{{şehir}}` breaks the connection to the application. Moving a percent sign from `{percent}%` to `%{percent}` is fine. DizeLint flags the first change and accepts the second.
 
@@ -14,7 +14,7 @@ Download [index.html](index.html), save it locally and open it in a recent brows
 
 ### See every language at once
 
-Choose **Open folder**, or drop a folder or several JSON files on the page. DizeLint pairs them by name, as described in [Check a whole folder](#check-a-whole-folder), and shows a card for each language. The percentage is the share of source messages that have a translation without errors that differs from the source, apart from names and short labels. It does not judge the wording.
+Choose **Open folder**, or drop a folder or several JSON or ARB files on the page. DizeLint pairs them by name, as described in [Check a whole folder](#check-a-whole-folder), and shows a card for each language. The percentage is the share of source messages that have a translation without errors that differs from the source, apart from names and short labels. It does not judge the wording.
 
 Select a card to review that language. A dot marks changes that you have not downloaded. Files that a language lacks are listed as new, so you can write and download them. Undo works separately for each file. **Report** covers all languages and can serve as a CLI baseline when the paths match. PHP and YAML files are checked by the CLI and the action only.
 
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: orxanmammadov/dizelint@v0.9.0
+      - uses: orxanmammadov/dizelint@v0.10.0
         with:
           source: locales/en.json
           targets: |
@@ -147,6 +147,15 @@ Files such as `lang/en/auth.php` that contain `return [ … ];` are read as data
 
 Laravel's `:name` variables are compared without regard to case, order or repetition, because `:name`, `:Name` and `:NAME` print the same value. Suffixes such as `:nameın` keep working in Laravel and are accepted. Use `--syntax laravel` for Laravel's JSON files, where a colon could otherwise be plain text.
 
+### Flutter ARB files
+
+Files ending in `.arb` work everywhere, including the browser page and `--fix`.
+
+- Keys that start with `@`, such as `@title`, describe a message and are not compared.
+- A `@@locale` that contradicts the file name is an error, because Flutter refuses to build with it.
+
+In `.arb` and all other ICU messages, a language may use only the plural branches it needs. `{n, plural, =1 {one day} other {# days}}` may become `{n} gün`, but dropping the printed number is an error.
+
 ### YAML files
 
 Files ending in `.yml` or `.yaml` are read as Rails, Symfony, vue-i18n and similar catalogs.
@@ -193,7 +202,7 @@ const result = check('{"greeting":"Hi {name}"}', '{"greeting":"Selam {ad}"}');
 console.log(result.issues[0].suggestion); // Selam {name}
 ```
 
-Pass `{ format: 'php' }` or `{ format: 'yaml' }` as the third argument for other files. Inputs are UTF-8 JSON objects, PHP arrays or YAML mappings, nested up to 100 levels. Each issue includes a typed path, a JSON Pointer and one-based line numbers. The checked count tracks source leaves, counting a type mismatch once and skipping that subtree. Extra subtrees yield one warning each.
+Pass `{ format: 'arb' }`, `{ format: 'php' }` or `{ format: 'yaml' }` as the third argument for other files. Inputs are UTF-8 JSON or ARB objects, PHP arrays or YAML mappings, nested up to 100 levels. Each issue includes a typed path, a JSON Pointer and one-based line numbers. The checked count tracks source leaves, counting a type mismatch once and skipping that subtree. Extra subtrees yield one warning each.
 
 ## Scope and trade-offs
 

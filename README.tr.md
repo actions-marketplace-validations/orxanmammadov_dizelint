@@ -42,6 +42,8 @@ Klasör verirsen bütün diller bulunup İngilizce dosyalarla karşılaştırıl
 
 Laravel gibi projelerin `return [ … ];` biçimindeki PHP dil dosyaları da okunur. PHP kodu çalıştırılmaz. `:name` değişkenleri denetlenir, `:nameın` gibi ek almış kullanımlar kabul edilir. Laravel’in JSON dosyaları için `--syntax laravel` kullan.
 
+Flutter’ın `.arb` dosyaları komut satırında, GitHub Action’da ve tarayıcı sayfasında denetlenir. `@` ile başlayan açıklama anahtarları karşılaştırılmaz. Dosya adıyla uyuşmayan `@@locale` hata sayılır, çünkü Flutter bu durumda derlemeyi durdurur.
+
 Rails, Symfony ve vue-i18n projelerinin `.yml` ve `.yaml` dosyaları da okunur. `%{name}` ve `%name%` değişkenleri denetlenir. Türkçe bir Rails dosyası yanlışlıkla `en:` ile başlıyorsa hata verilir. PHP ve YAML dosyaları tarayıcı sayfasında açılmaz.
 
 Ayarları `dizelint.config.json` dosyasına yazarsan yalnızca `dizelint` komutu yeterli olur. `folders`, `sourceLanguage`, `ignore`, `only`, `syntax`, `baseline` ve `strict` ayarları kullanılabilir. Örnek [İngilizce kılavuzda](README.md#keep-settings-in-a-file).

@@ -67,7 +67,11 @@ test('allows local plural categories without losing nested arguments', () => {
 });
 test('reports dropped ICU selects, exact cases and offsets', () => {
   assert.equal(compare('{on, select, true {Yes} other {No}}', 'Evet')[0].code, 'placeholder');
-  assert.deepEqual(compare('{n, plural, offset:1 =0 {none} other {#}}', '{n, plural, other {#}}')[0].missing.length, 2);
+  assert.deepEqual(compare('{n, plural, offset:1 =0 {none} other {#}}', '{n, plural, other {#}}')[0].missing.length, 1);
+  assert.deepEqual(compare('{n, plural, =1 {one} other {#}}', '{n, plural, other {#}}'), []);
+  assert.deepEqual(compare('{n, plural, one {# day} other {# days}}', '{n} gün'), []);
+  assert.deepEqual(compare('{n, plural, one {Day} other {Days}}', 'Gün'), []);
+  assert.deepEqual(compare('{n, plural, one {a day} other {# days}}', 'gün')[0].missing, ['{n, cardinal}']);
 });
 test('flags bad ICU on the correct side', () => {
   const bad = '{n, plural, one {one}}';
