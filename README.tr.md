@@ -38,6 +38,8 @@ node bin/dizelint.js examples
 
 Klasör verirsen bütün diller bulunup İngilizce dosyalarla karşılaştırılır. `en.json`, `en/common.json` ve `messages.en.json` düzenleri tanınır. Kaynak dil İngilizce değilse `--source-language tr` gibi belirt. Dil başına klasör kullanılan projelerde hiç oluşturulmamış çeviri dosyaları da bildirilir. GitHub Actions için aynı iş `directory: locales` ayarıyla yapılır.
 
+`dizelint locales --fix`, `{şehir}` yerine `{city}` yazmak gibi kesin değişken düzeltmelerini JSON dosyalarına uygular. Önce çalışmanı commit’le, sonra farkı gözden geçir. `--format table` her dilin tamamlanma yüzdesini gösterir. GitHub Actions aynı tabloyu çalışmanın özet sayfasına ekler.
+
 Laravel gibi projelerin `return [ … ];` biçimindeki PHP dil dosyaları da okunur. PHP kodu çalıştırılmaz. `:name` değişkenleri denetlenir, `:nameın` gibi ek almış kullanımlar kabul edilir. Laravel’in JSON dosyaları için `--syntax laravel` kullan.
 
 Rails, Symfony ve vue-i18n projelerinin `.yml` ve `.yaml` dosyaları da okunur. `%{name}` ve `%name%` değişkenleri denetlenir. Türkçe bir Rails dosyası yanlışlıkla `en:` ile başlıyorsa hata verilir. PHP ve YAML dosyaları tarayıcı sayfasında açılmaz.

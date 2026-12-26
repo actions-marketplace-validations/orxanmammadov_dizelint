@@ -1,8 +1,9 @@
-import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { appendFileSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { resolve, relative, isAbsolute, sep } from 'node:path';
 import { parse, TYPE } from '@formatjs/icu-messageformat-parser';
-import { CatalogError, check, formatOf, localeOf, pointer } from './lib/check.js';
+import { CatalogError, check, countMessages, emptyCatalog, formatOf, localeOf, pointer } from './lib/check.js';
 import { absentFile, discover } from './lib/discover.js';
+import { summarize, toMarkdown } from './lib/summary.js';
 import { ignoring } from './lib/config.js';
 
 // Compare literal slots inside like-for-like ICU cases. Restrict matches to
@@ -42,8 +43,9 @@ export function copiedCases(source, target) {
   return [...matches];
 }
 
-export function review(source, target, { syntax = 'auto', coverage = false, copied = true, locale, sourceLocale, format = 'json' } = {}) {
+export function review(source, target, { syntax = 'auto', coverage = false, copied = true, locale, sourceLocale, format = 'json', onResult } = {}) {
   const result = check(source, target, { syntax, locale, sourceLocale, format });
+  onResult?.(result);
   const problems = new Set(result.issues.filter(issue => issue.code !== 'tag').map(issue => issue.pointer));
   const issues = result.issues.filter(i => coverage || !['missing', 'extra', 'plural', 'untranslated'].includes(i.code));
   if (!copied || format !== 'json' || syntax === 'simple') return issues;
@@ -120,15 +122,22 @@ export function run(args, env) {
     pairs = targets.map(target => ({ source, target }));
   }
   const problems = new Set();
+  const entries = [];
   let errors = 0;
   for (const { source, target, locale, absent } of pairs) {
-    let findings;
+    let findings, result;
+    const label = locale ?? localeOf(target) ?? target;
     try {
       const format = formatOf(source);
       if (format !== formatOf(target)) throw new Error('Source and translation formats differ');
       findings = absent ? (options.coverage ? [absentFile] : [])
-        : review(readCatalog(root, source), readCatalog(root, target), { ...options, format, sourceLocale: localeOf(source), locale: localeOf(locale ?? target) });
+        : review(readCatalog(root, source), readCatalog(root, target), { ...options, format, onResult: r => { result = r; }, sourceLocale: localeOf(source), locale: localeOf(locale ?? target) });
+      if (absent) result = check(readCatalog(root, source), emptyCatalog[format], { format });
+      entries.push({ label, result });
     } catch (error) {
+      let checked = 0;
+      try { checked = countMessages(readCatalog(root, source), formatOf(source)); } catch { /* reported below */ }
+      entries.push({ label, checked });
       problems.add(error instanceof CatalogError
         ? (error.side === 'source' ? source : target) + ':' + error.line + ' ' + error.detail : target + ' — ' + error.message);
       continue;
@@ -149,6 +158,11 @@ export function run(args, env) {
         console.log('::' + issue.severity + ' file=' + filename + at + ',title=DizeLint::' + message);
       } else console.log('  ' + issue.severity + ' ' + message);
     }
+  }
+  // GitHub shows this table on the page of the workflow run.
+  if (action && env.GITHUB_STEP_SUMMARY && flag(env.INPUT_SUMMARY, true)) {
+    try { appendFileSync(env.GITHUB_STEP_SUMMARY, '### DizeLint\n\n' + toMarkdown(summarize(entries)) + '\n\n'); }
+    catch (error) { console.log('DizeLint · summary not written, ' + escape(error.message)); }
   }
   for (const problem of problems) console.error('DizeLint — ' + escape(problem));
   return problems.size ? 2 : errors ? 1 : 0;

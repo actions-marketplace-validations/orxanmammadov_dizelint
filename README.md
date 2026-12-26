@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: orxanmammadov/dizelint@v0.8.0
+      - uses: orxanmammadov/dizelint@v0.9.0
         with:
           source: locales/en.json
           targets: |
@@ -55,7 +55,7 @@ To check every language in a folder, replace `source` and `targets` with `direct
           directory: locales
 ```
 
-The action checks existing translations by default. Variable mismatches, invalid ICU, blank strings and changed types fail the check. Use `coverage: 'true'` to require missing keys and flag extra ones and untranslated text. Use `syntax: icu` or `syntax: simple` to override automatic detection.
+The action checks existing translations by default. Variable mismatches, invalid ICU, blank strings and changed types fail the check. Use `coverage: 'true'` to require missing keys and flag extra ones and untranslated text. Each run adds a table of languages to its summary page. Set `summary: 'false'` to leave it out. Use `syntax: icu` or `syntax: simple` to override automatic detection.
 
 ### Spot text left in the original language
 
@@ -86,7 +86,7 @@ The first comparison passes. The second finds two variable problems and returns 
 
 ```text
 dizelint [--syntax auto|simple|icu|laravel] [--only RULES] [--strict] [--locale TAG]
-         [--format text|json|github] [--baseline REPORT.json]
+         [--format text|json|github|table|markdown] [--fix] [--baseline REPORT.json]
          [--config FILE] SOURCE TARGET [MORE ...]
 
 dizelint [options] [--source-language TAG] [--ignore PATTERN] FOLDER [MORE_FOLDERS ...]
@@ -115,6 +115,21 @@ With one folder per language, a file that a language lacks entirely is reported 
 | `untranslated` | Text that still equals the source, reported as a warning |
 
 Use `--only placeholder,icu` for incomplete locales. An unreadable catalog does not stop the others from being checked, and the exit code is still 2. Exit codes are **0** for a pass, **1** for findings that fail the check and **2** for bad arguments, unreadable files, duplicate keys or invalid input. Warnings fail only with `--strict`. GitHub annotations point at the target key or the nearest existing parent for a missing key. Source ICU errors point at the source.
+
+### Correct renamed variables
+
+`dizelint locales --fix` replaces a variable when a message lacks exactly one and has exactly one unknown, for example `{şehir}` instead of `{city}`. Only that part of the JSON file changes. Findings hidden by `--only` or a baseline stay untouched. Everything else needs a translator and is still reported. PHP and YAML files are not changed. Commit your work first and review the difference.
+
+### Compare languages
+
+```text
+$ dizelint examples --format table
+Language          Ready             Errors  Untranslated
+Turkish (tr)      ███████░░░   77%       4             0
+Azerbaijani (az)  ██████████  100%       0             0
+```
+
+**Ready** is the share of source messages that have a translation without errors that differs from the source, apart from names and short labels. `--format markdown` prints the same table for a pull request. The table always covers all rules, while `--only` and `--baseline` decide the exit code.
 
 ### Plural keys
 

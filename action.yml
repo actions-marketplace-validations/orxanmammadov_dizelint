@@ -24,6 +24,9 @@ inputs:
   copied:
     description: Warn when an ICU branch still contains source wording
     default: 'true'
+  summary:
+    description: Add a table of languages to the summary of the workflow run
+    default: 'true'
 runs:
   using: node24
   main: review.cjs
