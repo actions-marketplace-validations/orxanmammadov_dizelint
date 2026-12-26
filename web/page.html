@@ -21,15 +21,22 @@
   <div class="row head">
     <h1 id="title"></h1><span id="sample" class="badge"></span>
     <div class="spacer"></div><button id="reset" class="quiet"></button>
+    <button class="border" id="folder"></button><input type="file" id="folderInput" webkitdirectory multiple hidden>
     <button class="border" id="report"></button><button class="primary" id="download"></button>
   </div>
   <section class="inputs">
     <div class="file" id="source"></div><span class="arrow" id="flow"></span><div class="file" id="target"></div>
   </section>
+  <section id="languages" aria-labelledby="languagesTitle" hidden>
+    <div class="row"><h2 id="languagesTitle"></h2><span class="count" id="languagesCount"></span><div class="spacer"></div>
+      <select id="fileSelect"></select>
+      <label class="format" id="sourceLanguage"><span id="sourceLabel"></span><select id="sourceSelect"></select></label></div>
+    <div id="cards"></div>
+  </section>
   <div id="summary" class="row"></div>
   <section class="panes">
     <aside>
-      <div class="row list-head"><h2 id="heading"></h2><span id="count"></span><div class="spacer"></div><select id="filter"></select></div>
+      <div class="row list-head"><h2 id="heading"></h2><span class="count" id="count"></span><div class="spacer"></div><select id="filter"></select></div>
       <label class="search" id="searchBox"><input id="search" type="search" autocomplete="off"></label>
       <div id="list"></div>
     </aside>

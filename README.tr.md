@@ -6,10 +6,11 @@ DizeLint, bir uygulamanın kaynak JSON dosyasını çevirileriyle karşılaştı
 
 ## Kurulum gerektirmeyen deneme
 
-1. `index.html` dosyasını bilgisayarına indirip tarayıcıda aç. Örnekte bilerek bırakılmış beş bulgu var.
+1. `index.html` dosyasını bilgisayarına indirip tarayıcıda aç. Örnekteki Türkçe çeviride bilerek bırakılmış beş bulgu var.
 2. **Öneriyi uygula** düğmesine bas. **Geri al** ile önceki hâle dönebilirsin.
-3. Kendi JSON dosyalarını **Kaynak** ve **Çeviri** alanlarına bırak. Kalem simgesiyle metni doğrudan yapıştırabilirsin.
-4. Bulguları gözden geçir. **Çeviriyi indir** değişikliklerini yeni bir dosyaya kaydeder. **Rapor** tüm bulguları JSON olarak indirir. Rapor önerilen metinleri de içerir.
+3. **Klasör aç** düğmesine bas veya klasörü sayfaya bırak. Her dil için tamamlanma yüzdesi ve hata sayısı görünür. Bir dile tıklayıp düzeltmeye başla.
+4. Yalnızca iki dosyayı karşılaştırmak için onları **Kaynak** ve **Çeviri** alanlarına bırak. Kalem simgesiyle metni doğrudan yapıştırabilirsin.
+5. Bulguları gözden geçir. **Çeviriyi indir** değişikliklerini yeni bir dosyaya kaydeder. **Rapor** tüm bulguları JSON olarak indirir. Rapor önerilen metinleri de içerir.
 
 Dosyalar cihazında kalır. Sekmeyi kapatmadan önce değişikliklerini indir. Tarayıcı sürümü dosya başına 5 MB kabul eder. Büyük dosyalar için komut satırını kullan.
 

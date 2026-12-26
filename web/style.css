@@ -36,7 +36,7 @@ header {background: #fff; border-bottom: 1px solid var(--edge)}
 .head {margin: 32px 0 22px; gap: 12px; flex-wrap: wrap}
 .badge {background: #e7e9f2; padding: 4px 10px; font-weight: 750; font-size: 11px; border-radius: 6px; color: #535e77}
 .inputs {gap: 0; position: relative}
-.file, aside, #detail {background: white; border: 1px solid var(--edge); border-radius: 15px; box-shadow: 0 2px 4px #19213a04}
+.file, aside, #detail, #languages {background: white; border: 1px solid var(--edge); border-radius: 15px; box-shadow: 0 2px 4px #19213a04}
 .file {width: calc(50% - 15px); padding: 16px 21px; gap: 12px}
 .file.drop {border-color: var(--accent); background: #f3f2ff}
 .file .border {padding: 8px 12px; font-size: 12px}
@@ -51,11 +51,25 @@ header {background: #fff; border-bottom: 1px solid var(--edge)}
 .stat:before {content: ""; display: inline-block; background: #dc5266; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px}
 .stat.warn:before {background: #e29825}
 .format {gap: 8px}
+#languages {margin-top: 18px; padding: 16px 20px 18px}
+#languages select {max-width: 260px}
+#languages .format {font-size: 12px; font-weight: 700; color: var(--muted)}
+#cards {display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin-top: 13px; max-height: 176px; overflow: auto; padding: 3px; margin-inline: -3px}
+.card {display: block; text-align: left; border: 1px solid #e1e4ee; padding: 10px 13px; border-radius: 10px; color: var(--ink)}
+.card[aria-pressed=true] {border-color: var(--accent); background: #f3f2ff; box-shadow: inset 0 0 0 1px var(--accent)}
+.card-top {display: flex; align-items: center; gap: 7px}
+.card strong {flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap}
+.card b {font: 700 13px var(--mono)}
+.card i {width: 7px; height: 7px; border-radius: 50%; background: var(--accent)}
+.card small {font-size: 11px; font-weight: 600; color: var(--muted)}
+.bar-track {display: block; height: 6px; border-radius: 3px; background: #e7e9f2; margin: 8px 0 6px; overflow: hidden}
+.bar-track span {display: block; height: 100%; border-radius: 3px; background: #e29825}
+.card.full .bar-track span {background: #0a9a6c}
 select {border-radius: 7px; padding: 6px 9px; font-size: 12px; color: #455068; font-weight: 650; max-width: 150px}
 .panes {display: grid; grid-template-columns: minmax(300px, 32%) minmax(0,1fr); gap: 18px}
 aside {overflow: hidden; align-self: start}
 .list-head {padding: 19px 20px 14px}
-#count {padding: 1px 8px; color: var(--accent); background: var(--tint); border-radius: 7px; font-size: 13px; font-weight: 800}
+.count {padding: 1px 8px; color: var(--accent); background: var(--tint); border-radius: 7px; font-size: 13px; font-weight: 800}
 .search {margin: 0 20px 15px; padding: 9px 11px; background: #f7f8fc; border-radius: 8px; border: 1px solid #e4e7f0; color: #68718a}
 #search {flex: 1; font-size: 13px; padding: 0; outline: none; color: var(--ink)}
 #list {max-height: 388px; overflow: auto; position: relative; padding-bottom: 5px}
@@ -123,6 +137,10 @@ textarea {display: block; resize: vertical; width: 100%; min-height: 88px; paddi
   #help svg {width: 21px; height: 21px}
   .head {margin: 20px 0 13px}
   .head .spacer {flex-basis: 100%; height: 0}
+  #languages {padding: 12px 14px}
+  #languages .row {flex-wrap: wrap}
+  #cards {grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); max-height: 160px}
+  .head {flex-wrap: wrap}
   .head button {font-size: 12px; padding: 8px 10px; gap: 5px}
   .inputs {flex-direction: column; gap: 8px}
   .file {width: 100%; padding: 9px 12px}

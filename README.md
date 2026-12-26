@@ -6,13 +6,21 @@ Find broken variables and missing keys in translated JSON and PHP language files
 
 For example, translating `{{city}}` as `{{şehir}}` breaks the connection to the application. Moving a percent sign from `{percent}%` to `%{percent}` is fine. DizeLint flags the first change and accepts the second.
 
-![DizeLint comparing two flight booking messages and proposing a variable correction](preview.png)
+![DizeLint showing the progress of two languages and proposing a variable correction](preview.png)
 
 ## Try it offline
 
-Download [index.html](index.html), save it locally and open it in a recent browser. The initial Turkish sample contains five intentional findings. Switch to English with **EN**. Try **Apply suggestion**, then **Undo**.
+Download [index.html](index.html), save it locally and open it in a recent browser. The sample has a finished Azerbaijani translation and a Turkish one with five intentional findings. Switch to English with **EN**. Try **Apply suggestion**, then **Undo**.
 
-Drop a reference JSON file on **Source** and another on **Translation**, or use the pencil buttons to paste text. Review each finding. **Download translation** saves the current target as a new file. **Report** exports all findings, including possible replacement strings. Check reports for private content before sharing them.
+### See every language at once
+
+Choose **Open folder**, or drop a folder or several JSON files on the page. DizeLint pairs them by name, as described in [Check a whole folder](#check-a-whole-folder), and shows a card for each language. The percentage is the share of source messages that have a translation without errors. It does not judge the wording, and text left in the source language still counts.
+
+Select a card to review that language. A dot marks changes that you have not downloaded. Files that a language lacks are listed as new, so you can write and download them. Undo works separately for each file. **Report** covers all languages and can serve as a CLI baseline when the paths match. PHP files are checked by the CLI and the action only.
+
+### Compare two files
+
+Drop a reference JSON file on **Source** and another on **Translation**, or use the pencil buttons to paste text. Review each finding. **Download translation** saves the current target as a new file. **Report** exports the findings, including possible replacement strings. Check reports for private content before sharing them.
 
 Files stay in memory. The page includes its fonts and scripts, makes no network requests and has a 5 MB per-file limit. Close the tab to discard edits. The editor keeps up to twelve undo steps.
 
@@ -32,7 +40,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: orxanmammadov/dizelint@v0.5.0
+      - uses: orxanmammadov/dizelint@v0.6.0
         with:
           source: locales/en.json
           targets: |

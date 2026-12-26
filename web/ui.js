@@ -11,6 +11,7 @@ const paths = {
   close:'M6 6l12 12M6 18 18 6',
   search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0 M15 15l6 6',
   undo:'M4 5v6h6 M4 11a8.5 8.5 0 1 1 2 8',
+  folder:'M3 6h6l2 3h10v10H3z',
   globe:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M2 12h20 M12 2c-6 5-6 15 0 20 6-5 6-15 0-20',
   missing:'M4 4h16v16H4z M8 12h8 M12 8v8',
   blank:'M3 5h18v14H3z M8 15h8', extra:'M4 4h16v16H4z M8 12h8',

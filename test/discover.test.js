@@ -5,7 +5,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { pairCatalogs } from '../lib/discover.js';
+import { check } from '../lib/check.js';
+import { languagesIn, pairCatalogs, progress } from '../lib/pairs.js';
 
 const pairs = (files, language) => pairCatalogs(files, language).pairs.map(p => p.source + ' ' + p.target + (p.absent ? ' absent' : ''));
 
@@ -91,4 +92,10 @@ test('action checks a folder', t => {
   assert.equal(run({ INPUT_SOURCE:'l/en/a.json' }).status, 2);
   assert.equal(run({ INPUT_DIRECTORY:'..' }).status, 2);
   assert.equal(start('review.cjs', cwd, ['l']).status, 1);
+});
+test('possible source languages and progress', () => {
+  assert.deepEqual(languagesIn(['l/tr.json', 'l/en_US.json', 'l/en.json', 'l/index.json', 'k/pt-BR/x.json']), ['en', 'en-us', 'pt-br', 'tr']);
+  const of = (a, b) => progress(check(JSON.stringify(a), JSON.stringify(b), { locale: 'ru' }));
+  assert.deepEqual(of({ a: 'x', b: '{n}', c: { d: 'y', e: 'z' } }, { a: 'x', b: '{m}', f: 'extra' }), { ready: 1, checked: 4 });
+  assert.deepEqual(of({ d_one: '{{count}} d', d_other: '{{count}} d' }, { d_one: '{{count}}', d_few: 'нет', d_other: '{{count}}' }), { ready: 2, checked: 2 });
 });
