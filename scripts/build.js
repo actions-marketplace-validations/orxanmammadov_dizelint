@@ -4,8 +4,8 @@ import { readFileSync as read, writeFileSync as write } from 'node:fs';
 const file = path => read(path, 'utf8').replace(/\r\n/g, '\n');
 const licenses = [
   '@formatjs/icu-messageformat-parser', '@formatjs/icu-skeleton-parser',
-  'jsonc-parser', '@fontsource-variable/manrope', '@fontsource-variable/jetbrains-mono'
-].map(pkg => pkg + '\n' + file('node_modules/' + pkg + (pkg.startsWith('@font') ? '/LICENSE' : '/LICENSE.md'))).join('\n\n');
+  'jsonc-parser', 'yaml', '@fontsource-variable/manrope', '@fontsource-variable/jetbrains-mono'
+].map(pkg => pkg + '\n' + file('node_modules/' + pkg + (pkg.startsWith('@font') || pkg === 'yaml' ? '/LICENSE' : '/LICENSE.md'))).join('\n\n');
 const fonts = ['manrope', 'jetbrains-mono'].map(name => {
   const root = 'node_modules/@fontsource-variable/' + name + '/';
   return file(root + 'index.css').match(/@font-face\s*\{[^}]+\}/g)
@@ -16,6 +16,13 @@ const fonts = ['manrope', 'jetbrains-mono'].map(name => {
 const result = await build({
   entryPoints: ['web/app.js'], bundle: true, minify: true, platform: 'browser',
   target: 'es2022', write: false, loader: { '.json': 'text' }, legalComments: 'none',
+  plugins: [{
+    // The page edits JSON only. Leave the YAML parser out of it.
+    name: 'no-yaml',
+    setup(b) {
+      b.onLoad({ filter: /[\\/]lib[\\/]yaml\.js$/ }, () => ({ contents: "export function parseYaml() { throw new Error('YAML needs the CLI'); }" }));
+    }
+  }],
   define: { VERSION: JSON.stringify(JSON.parse(file('package.json')).version) }
 });
 const html = file('web/page.html')

@@ -74,7 +74,7 @@ function inWorkspace(root, path) {
 }
 
 export function readCatalog(root, path) {
-  if (isAbsolute(path) || !/\.(?:json|php)$/i.test(path)) throw new Error('Expected a relative .json or .php path');
+  if (isAbsolute(path) || !/\.(?:json|php|ya?ml)$/i.test(path)) throw new Error('Expected a relative .json, .php or .yml path');
   const file = inWorkspace(root, path);
   if (!statSync(file).isFile()) throw new Error('Catalog must be a file inside the workspace');
   return new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(file));

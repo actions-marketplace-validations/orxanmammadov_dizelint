@@ -130,3 +130,6 @@ test('ICU arguments already supplied by a plural', () => {
 test('the offline page shows the package version', () => {
   assert.ok(file('index.html').includes('DizeLint ' + JSON.parse(file('package.json')).version));
 });
+test('text between printf slots is not a variable in JSON', () => {
+  assert.deepEqual(compare('%sin the browser%s', '%s브라우저에서%s'), []);
+});

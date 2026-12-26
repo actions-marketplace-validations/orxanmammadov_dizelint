@@ -1,6 +1,6 @@
 {
   "name": "dizelint",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Review missing translations, placeholders and ICU selectors in JSON locale files, offline or in CI.",
   "license": "MIT",
   "type": "module",
@@ -39,7 +39,8 @@
   },
   "dependencies": {
     "@formatjs/icu-messageformat-parser": "3.5.23",
-    "jsonc-parser": "3.3.1"
+    "jsonc-parser": "3.3.1",
+    "yaml": "2.9.1"
   },
   "devDependencies": {
     "@fontsource-variable/jetbrains-mono": "6.0.0",

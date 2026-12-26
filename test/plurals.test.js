@@ -38,6 +38,9 @@ test('the count may be spelled out only where the form means one number', () => 
   assert.deepEqual(codes({ ...en, day_one: 'one day' }, { day_one: '{{count}} gün', day_other: '{{count}} gün' }, 'tr'), []);
   assert.deepEqual(codes({ d_one: '{{name}}: {{count}}', d_other: '{{name}}: {{count}}' }, { d_one: 'bir', d_other: '{{name}}: {{count}}' }, 'tr'), ['placeholder /d_one']);
 });
+test('a form that the language never uses may spell out the number', () => {
+  assert.deepEqual(codes(en, { day_one: 'sehari', day_other: '{{count}} hari' }, 'id'), []);
+});
 test('nested and ordinal forms', () => {
   assert.deepEqual(codes({ d: { one: '%{count} day', other: '%{count} days' } }, { d: { other: '%{count}日' } }, 'ja'), []);
   assert.deepEqual(codes({ d: { one: 'One', other: 'Other', title: 'x' } }, { d: { other: 'O', title: 'x' } }, 'ja'), ['missing /d/one']);

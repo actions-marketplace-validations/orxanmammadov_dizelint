@@ -6,7 +6,7 @@ import { absentFile, discover } from '../lib/discover.js';
 import { ignoring, parseConfig } from '../lib/config.js';
 
 const help = [
-  'dizelint [options] SOURCE TARGET [TARGET2 ...]    JSON or PHP language files',
+  'dizelint [options] SOURCE TARGET [TARGET2 ...]    JSON, PHP or YAML files',
   'dizelint [options] FOLDER [FOLDER2 ...]',
   '  --source-language TAG        Language to compare with in folders (default en)',
   '  --ignore PATTERN             Skip paths in folders, repeatable (* and ** allowed)',
@@ -65,7 +65,7 @@ function baseline(text) {
   return seen;
 }
 
-const EMPTY = { json: '{}', php: '<?php return [];' };
+const EMPTY = { json: '{}', php: '<?php return [];', yaml: '' };
 function formatFor(source, target) {
   const format = formatOf(source);
   if (format !== formatOf(target)) throw new Error('Cannot compare ' + source + ' with ' + target + ', the formats differ');

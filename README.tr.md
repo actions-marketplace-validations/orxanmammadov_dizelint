@@ -40,6 +40,8 @@ Klasör verirsen bütün diller bulunup İngilizce dosyalarla karşılaştırıl
 
 Laravel gibi projelerin `return [ … ];` biçimindeki PHP dil dosyaları da okunur. PHP kodu çalıştırılmaz. `:name` değişkenleri denetlenir, `:nameın` gibi ek almış kullanımlar kabul edilir. Laravel’in JSON dosyaları için `--syntax laravel` kullan.
 
+Rails, Symfony ve vue-i18n projelerinin `.yml` ve `.yaml` dosyaları da okunur. `%{name}` ve `%name%` değişkenleri denetlenir. Türkçe bir Rails dosyası yanlışlıkla `en:` ile başlıyorsa hata verilir. PHP ve YAML dosyaları tarayıcı sayfasında açılmaz.
+
 Ayarları `dizelint.config.json` dosyasına yazarsan yalnızca `dizelint` komutu yeterli olur. `folders`, `sourceLanguage`, `ignore`, `only`, `syntax`, `baseline` ve `strict` ayarları kullanılabilir. Örnek [İngilizce kılavuzda](README.md#keep-settings-in-a-file).
 
 İlk denetim başarılı olur. İkinci denetim iki değişken sorunu bulur. Çıkış kodu 0 başarılı denetimi, 1 bulguları, 2 dosya veya kullanım hatasını gösterir. Fazladan anahtarlar yalnızca `--strict` kullanılırsa denetimi başarısız kılar.

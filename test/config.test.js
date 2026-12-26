@@ -61,3 +61,13 @@ test('the action reads PHP folders and its own ignore input', t => {
   assert.doesNotMatch(result.stdout, /v\.php/);
   assert.match(run('review.cjs', [], { ...env, INPUT_IGNORE:'' }).stdout, /v\.php/);
 });
+test('cli and action read YAML folders', t => {
+  const run = project(t, { 'l/en.yml': 'en:\n  a: "%{n}"\n', 'l/tr.yml': 'tr:\n  a: x\n', 'l/az.yml': 'en:\n  a: x\n', 'l/devise.en.yaml': 'en:\n  b: x\n', 'l/devise.tr.yaml': 'tr:\n  b: y\n' });
+  const cli = run('bin/dizelint.js', ['l']);
+  assert.equal(cli.status, 2);
+  assert.match(cli.stdout, /l\/tr.yml:2 {2}error {2}placeholder \/a/);
+  assert.match(cli.stderr, /l\/az.yml:1 Expected the language "az"/);
+  const action = run('review.cjs', ['l']);
+  assert.equal(action.status, 2);
+  assert.match(action.stdout, /placeholder: expected \{n\}/);
+});
