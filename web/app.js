@@ -405,7 +405,7 @@ function renderLanguages() {
   if ($('languages').hidden) return;
   const groups = new Map();
   for (const pair of pairs) {
-    if (!groups.has(pair.locale)) groups.set(pair.locale, { ready: 0, checked: 0, broken: 0, missing: 0, copies: 0, old: 0, unreadable: false, changed: false });
+    if (!groups.has(pair.locale)) groups.set(pair.locale, { ready: 0, checked: 0, broken: 0, missing: 0, copies: 0, old: 0, numbers: 0, others: 0, unreadable: false, changed: false });
     const group = groups.get(pair.locale), { ready, checked } = progress(pair.result);
     if (!pair.error) group.ready += ready;
     group.checked += checked;
@@ -413,6 +413,8 @@ function renderLanguages() {
     group.missing += pair.result.issues.filter(isMissing).length;
     group.copies += pair.result.issues.filter(i => i.code === 'untranslated').length;
     group.old += pair.result.issues.filter(i => i.code === 'outdated').length;
+    group.numbers += pair.result.issues.filter(i => i.code === 'number').length;
+    group.others += pair.result.issues.filter(i => ['tag', 'plural'].includes(i.code)).length;
     group.unreadable ||= !!pair.error;
     group.changed ||= pair.target.text !== pair.target.saved;
   }
@@ -432,8 +434,8 @@ function renderLanguages() {
     '" data-code="' + esc(card.code) + '" aria-pressed="' + (card.code === files.locale) + '">' +
     '<span class="card-top"><strong>' + esc(card.name) + '</strong>' + (card.changed ? '<i title="' + t('changed') + '" aria-label="' + t('changed') + '"></i>' : '') +
     '<b>' + card.percent + '%</b></span><span class="bar-track"><span style="width:' + card.percent + '%"></span></span>' +
-    '<small>' + esc(card.code) + ' · ' + (card.unreadable ? t('unreadable') : card.broken || card.missing || card.old ?
-      [card.broken && '<b class="broken">' + card.broken + ' ' + t('broken') + '</b>', card.missing && card.missing + ' ' + t('missingShort'), card.old && card.old + ' ' + t('oldShort')].filter(Boolean).join(' · ') : card.copies ? card.copies + ' ' + t('copies') : t('ready')) + '</small></button>').join(''));
+    '<small>' + esc(card.code) + ' · ' + (card.unreadable ? t('unreadable') : card.broken || card.missing || card.old || card.numbers ?
+      [card.broken && '<b class="broken">' + card.broken + ' ' + t('broken') + '</b>', card.missing && card.missing + ' ' + t('missingShort'), card.numbers && card.numbers + ' ' + t('numberShort'), card.old && card.old + ' ' + t('oldShort')].filter(Boolean).join(' · ') : card.copies ? card.copies + ' ' + t('copies') : card.others ? card.others + ' ' + t('warnings') : t('ready')) + '</small></button>').join(''));
   const own = pairs.filter(pair => pair.locale === files.locale);
   $('fileSelect').hidden = own.length < 2;
   $('fileSelect').setAttribute('aria-label', t('file'));
@@ -965,6 +967,7 @@ function explanation(issue) {
     if (missing.length) return [say('say_' + kind + '_missing', { missing: list(missing) }), say('why_' + kind + '_missing', { missing: list(missing) })];
     return [say('say_' + kind + '_extra', { found: list(unexpected) }), say('why_' + kind + '_extra', { found: list(unexpected) })];
   }
+  if (issue.code === 'number') return [say('say_number', { missing: list(missing), found: list(unexpected) }), say('why_number')];
   if (issue.code === 'icu') return [say('say_icu', { side: t(issue.side ?? 'target') }), say('why_icu') + ' ' + code(issue.detail)];
   if (issue.code === 'type') return [say('say_type'), say('why_type', { expected: code(issue.sourceType), found: code(issue.targetType) })];
   if (issue.code === 'duplicate') return [say('say_duplicate'), t('repeated') + ' ' + t('line') + ' ' + issue.firstLine];

@@ -54,7 +54,7 @@ export function copiedCases(source, target) {
 export function review(source, target, { syntax = 'auto', coverage = false, copied = true, locale, sourceLocale, format = 'json', onResult } = {}) {
   const result = check(source, target, { syntax, locale, sourceLocale, format });
   onResult?.(result);
-  const problems = new Set(result.issues.filter(issue => issue.code !== 'tag').map(issue => issue.pointer));
+  const problems = new Set(result.issues.filter(issue => !['tag', 'number'].includes(issue.code)).map(issue => issue.pointer));
   const issues = result.issues.filter(i => coverage || !['missing', 'extra', 'plural', 'untranslated'].includes(i.code));
   if (!copied || !['json', 'arb'].includes(format) || syntax === 'simple') return issues;
 
@@ -176,7 +176,7 @@ export function run(args, env) {
       const file = issue.side === 'source' || issue.absent ? source : target;
       const line = issue.side === 'source' ? issue.sourceLine : issue.line;
       const why = issue.absent ? 'translation file does not exist' : issue.code === 'copied' ? 'Check for source wording in ICU ' + issue.labels.join(', ') : ['tag', 'placeholder'].includes(issue.code)
-        ? issue.code + ': expected ' + (issue.missing.join(', ') || 'none') + ', unexpected ' + (issue.unexpected.join(', ') || 'none') : issue.code === 'duplicate' ? 'key appears twice, the text on line ' + issue.firstLine + ' is lost' : issue.code;
+        ? issue.code + ': expected ' + (issue.missing.join(', ') || 'none') + ', unexpected ' + (issue.unexpected.join(', ') || 'none') : issue.code === 'number' ? 'the original says ' + issue.missing.join(', ') + ', the translation ' + issue.unexpected.join(', ') : issue.code === 'duplicate' ? 'key appears twice, the text on line ' + issue.firstLine + ' is lost' : issue.code;
       const message = escape((issue.pointer && issue.pointer + ' — ') + why);
       // Copied wording is a hint, so it never fails the check.
       const severity = config.strict && issue.code !== 'copied' ? 'error' : issue.severity;

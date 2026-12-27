@@ -14,7 +14,7 @@ translations:
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   script:
-    - npx --yes dizelint@0.31.0 --format gitlab > gl-code-quality-report.json
+    - npx --yes dizelint@0.32.0 --format gitlab > gl-code-quality-report.json
   artifacts:
     when: always
     reports:
@@ -30,7 +30,7 @@ For the [pre-commit](https://pre-commit.com) framework, add this to `.pre-commit
 ```yaml
 repos:
   - repo: https://github.com/orxanmammadov/dizelint
-    rev: v0.31.0
+    rev: v0.32.0
     hooks:
       - id: dizelint
 ```

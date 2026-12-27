@@ -55,6 +55,7 @@ With one folder per language, a file that a language lacks entirely is reported 
 | `type` | A change of JSON type, including an object becoming an array |
 | `extra` | Target-only keys, reported as warnings |
 | `tag` | Lost, added or unclosed markup such as `<b>` or `<0>`, reported as warnings |
+| `number` | Another number than in the source, as in "8 characters" and "6 karakter", reported as a warning |
 | `plural` | A plural form the target language needs, such as Polish `_many`, reported as warnings |
 | `untranslated` | Text that still equals the source, reported as a warning |
 | `outdated` | Translations of a source text that changed later, reported as warnings. Only with `--outdated` |
@@ -203,6 +204,8 @@ Azerbaijani (az)  ██████████  100%       0        0         
 Catalogs with one key per plural form (`day_one`, `day_other`, or nested `one` and `other`) follow the rules of the target language. Japanese does not need `day_one`, and a Russian `day_few` is compared with the source's `day_other`. A translation may write "one day" without `{{count}}` only where that form covers a single number. In Russian, `one` also means 21, so the variable must stay.
 
 ## Text left in the source language
+
+`number` compares the numbers of a text and its translation. `65,535` and `65 535`, `6 p.m.` and `18:00`, `60 minutes` and `1 hour` or `90` and `۹۰` count as equal. A number that is only missing is not reported, because it may be written as a word. Plural forms, ICU messages and texts with an example ("e.g. 8080") are left out. If a difference is intended, add it to the [known findings](#set-up-a-project) with `accept`.
 
 `untranslated` reports a translation that equals its source when it contains at least two ordinary lowercase words, such as "Forgot your password?". Names and short labels such as "Email", "QR Code" or "Save changes" can be the same on purpose and are not reported. The rule needs to know both languages and skips variants of one language, such as `en` and `en-GB`.
 

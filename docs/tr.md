@@ -27,6 +27,7 @@ Ayar dosyasını ve GitHub iş akışını yazar. Bugünkü sorunlar bir kez kay
 - **Bozuk değişkenler:** `Hi {name}` metni `Selam {ad}` olmuşsa kullanıcı adını değil “{ad}” yazısını görür.
 - **Eskimiş çeviriler:** İngilizce metin değişmiş, çeviri eski anlamda kalmıştır.
 - **Bozuk mesajlar:** Kapanmamış bir çoğul veya etiket yüzünden uygulama hata gösterebilir.
+- **Değişen sayılar:** Asıl metin “en az 8 karakter” derken çeviri “en az 6” diyorsa bunu gösterir.
 - **Eksik metinler ve çoğul biçimleri**
 - **Koddaki hatalar**
 - **Kullanılmayan metinler:** `npx dizelint unused` hiçbir kodun göstermediği metinleri ve kodun onları hangi commit’te bıraktığını listeler. `--remove` onları bütün dillerden siler.
