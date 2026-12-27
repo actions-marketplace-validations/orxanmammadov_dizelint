@@ -8,7 +8,7 @@ import { summarize, toMarkdown, toTable } from '../lib/summary.js';
 import { ignoring, parseConfig } from '../lib/config.js';
 
 const help = [
-  'dizelint [options] SOURCE TARGET [TARGET2 ...]    JSON, ARB, JS, TS, PHP or YAML files',
+  'dizelint [options] SOURCE TARGET [TARGET2 ...]    JSON, ARB, JS, TS, PHP, XML or YAML files',
   'dizelint [options] FOLDER [FOLDER2 ...]',
   '  --source-language TAG        Language to compare with in folders (default en)',
   '  --ignore PATTERN             Skip paths in folders, repeatable (* and ** allowed)',
@@ -131,11 +131,11 @@ function run() {
   const reports = [], entries = [], problems = new Set(), seen = new Set();
   let fixed = 0;
   let failed = false, base, loaded;
-  for (const { source, target, locale, absent } of pairs) {
+  for (const { source, target, locale, sourceLocale, absent } of pairs) {
     // One unreadable file must not hide the findings in the others.
     try {
       if (loaded !== source) { base = read(source); loaded = source; }
-      const options = { format: formatFor(source, target), syntax: values.syntax, sourceLocale: localeOf(source),
+      const options = { format: formatFor(source, target), syntax: values.syntax, sourceLocale: localeOf(sourceLocale ?? source),
         locale: localeOf(values.locale ?? locale ?? target) };
       const wanted = found => found.filter(i => selected.includes(i.code) && !previous.has(identity(source, target, i)));
       const text = absent ? emptyCatalog[options.format] : read(target);

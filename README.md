@@ -2,7 +2,7 @@
 
 [**Download the offline app**](https://github.com/orxanmammadov/dizelint/raw/refs/heads/main/index.html) · [Türkçe](README.tr.md) · [Contributing](CONTRIBUTING.md)
 
-Find broken variables and missing keys in translated JSON, JavaScript, TypeScript, Flutter ARB, PHP and YAML files before a release. Review suggested edits in your browser, or check a set of catalogs in CI. Both use the same JavaScript engine.
+Find broken variables and missing keys in translated JSON, JavaScript, TypeScript, Flutter ARB, Android XML, PHP and YAML files before a release. Review suggested edits in your browser, or check a set of catalogs in CI. Both use the same JavaScript engine.
 
 For example, translating `{{city}}` as `{{şehir}}` breaks the connection to the application. Moving a percent sign from `{percent}%` to `%{percent}` is fine. DizeLint flags the first change and accepts the second.
 
@@ -16,7 +16,7 @@ Download [index.html](index.html), save it locally and open it in a recent brows
 
 Choose **Open folder**, or drop a folder or several files on the page. DizeLint pairs them by name, as described in [Check a whole folder](#check-a-whole-folder), and shows a card for each language. The percentage is the share of source messages that have a translation without errors that differs from the source, apart from names and short labels. It does not judge the wording.
 
-Select a card to review that language. A dot marks changes that you have not downloaded. Files that a language lacks are listed as new, so you can write and download them. Undo works separately for each file. **Report** covers all languages and can serve as a CLI baseline when the paths match. Every supported file type opens on the page. Edits keep the layout, quotes and comments of the file. A value that is code, or shared by several keys, has to be changed by hand, and in JavaScript, TypeScript, PHP and YAML so does removing a key.
+Select a card to review that language. A dot marks changes that you have not downloaded. Files that a language lacks are listed as new, so you can write and download them. Undo works separately for each file. **Report** covers all languages and can serve as a CLI baseline when the paths match. Every supported file type opens on the page. Edits keep the layout, quotes and comments of the file. A value that is code, or shared by several keys, has to be changed by hand, and in all types except JSON and ARB so does removing a key.
 
 ### Compare two files
 
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: orxanmammadov/dizelint@v0.12.0
+      - uses: orxanmammadov/dizelint@v0.13.0
         with:
           source: locales/en.json
           targets: |
@@ -119,7 +119,7 @@ Use `--only placeholder,icu` for incomplete locales. An unreadable catalog does 
 
 ### Correct renamed variables
 
-`dizelint locales --fix` replaces a variable when a message lacks exactly one and has exactly one unknown, for example `{şehir}` instead of `{city}`. Only the variable changes. Quotes, comments and layout stay as they are. Findings hidden by `--only` or a baseline stay untouched. Everything else needs a translator and is still reported. It works for every file type. In Laravel files a suffix cannot be told apart from an unknown name, so `:adın` becomes `:name` and the suffix has to be added again. Commit your work first and review the difference.
+`dizelint locales --fix` replaces a variable when a message lacks exactly one and has exactly one unknown, for example `{şehir}` instead of `{city}`. Several variables are replaced when they differ only in case, `-` or `_`, such as `{filtertype}` instead of `{filterType}`. Only the variable changes. Quotes, comments and layout stay as they are. Findings hidden by `--only` or a baseline stay untouched. Everything else needs a translator and is still reported. It works for every file type. In Laravel files a suffix cannot be told apart from an unknown name, so `:adın` becomes `:name` and the suffix has to be added again. Commit your work first and review the difference.
 
 ### Compare languages
 
@@ -160,6 +160,14 @@ Files ending in `.arb` work everywhere, including the browser page and `--fix`.
 - A `@@locale` that contradicts the file name is an error, because Flutter refuses to build with it.
 
 In `.arb` and all other ICU messages, a language may use only the plural branches it needs. `{n, plural, =1 {one day} other {# days}}` may become `{n} gün`, but dropping the printed number is an error.
+
+### Android resources
+
+`values/strings.xml` is compared with `values-tr/strings.xml`, `values-pt-rBR/strings.xml` or `values-b+sr+Latn/strings.xml`, in every module of a project. The `values` folder is taken as English. Set `--source-language` if it is not.
+
+- `<string>`, `<plurals>` and `<string-array>` are checked. Other resources, `translatable="false"` and folders such as `values-night` are left out.
+- Variables such as `%1$s` and `%,d` may move and repeat. A plural form for a single number may leave the number out.
+- Android shows the `values` text when a translation is missing. Use `--only placeholder,type,blank,plural,tag` to look for broken translations first.
 
 ### YAML files
 
@@ -207,13 +215,13 @@ const result = check('{"greeting":"Hi {name}"}', '{"greeting":"Selam {ad}"}');
 console.log(result.issues[0].suggestion); // Selam {name}
 ```
 
-Pass `{ format: 'arb' }`, `{ format: 'js' }`, `{ format: 'php' }` or `{ format: 'yaml' }` as the third argument for other files. Inputs are UTF-8 JSON or ARB objects, PHP arrays or YAML mappings, nested up to 100 levels. Each issue includes a typed path, a JSON Pointer and one-based line numbers. The checked count tracks source leaves, counting a type mismatch once and skipping that subtree. Extra subtrees yield one warning each.
+Pass `{ format: 'arb' }`, `{ format: 'js' }`, `{ format: 'php' }`, `{ format: 'xml' }` or `{ format: 'yaml' }` as the third argument for other files. Inputs are UTF-8 JSON or ARB objects, PHP arrays, Android resources or YAML mappings, nested up to 100 levels. Each issue includes a typed path, a JSON Pointer and one-based line numbers. The checked count tracks source leaves, counting a type mismatch once and skipping that subtree. Extra subtrees yield one warning each.
 
 ## Scope and trade-offs
 
 - **Auto** selects ICU when either side contains a typed ICU argument. Otherwise **simple** recognizes common brace forms, including `{{name}}`, `{0}` and `{name}`, a subset of printf slots such as `%s`, `%d` and `%2$s`, Go's `%[2]s` and `%v`, Python's `%(name)s` and formatted .NET slots such as `{0:N2}` (the format itself may change). A percentage followed by a suffix, as in Turkish `%50si`, is left alone. It checks repeated variables and allows named arguments to move. Literal code examples may need manual review.
 - **ICU** uses FormatJS and compares argument names and types, select labels, plural offsets and exact-number branches. It allows language-specific plural categories. The comparison is across the whole message. It does not validate each branch separately, number styles or the placement of `#`.
-- The checker does not judge meaning or translate text. Tags are compared by name, without their attributes. Check suggested replacements in the application. Only one-for-one simple token changes receive suggestions.
+- The checker does not judge meaning or translate text. Tags are compared by name, without their attributes. Check suggested replacements in the application. Only simple tokens with one clear replacement receive suggestions.
 
 ## Build and license
 

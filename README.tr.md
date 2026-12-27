@@ -2,7 +2,7 @@
 
 [İngilizce kılavuz](README.md) · [Çevrimdışı uygulamayı indir](https://github.com/orxanmammadov/dizelint/raw/refs/heads/main/index.html)
 
-DizeLint, bir uygulamanın kaynak dil dosyasını (JSON, JavaScript, TypeScript, ARB, PHP veya YAML) çevirileriyle karşılaştırır. Örneğin `{{city}}` değişkeni yanlışlıkla `{{şehir}}` olarak çevrildiyse bunu gösterir. Yüzde işaretinin Türkçede sayının önüne alınmasını hata saymaz.
+DizeLint, bir uygulamanın kaynak dil dosyasını (JSON, JavaScript, TypeScript, ARB, Android XML, PHP veya YAML) çevirileriyle karşılaştırır. Örneğin `{{city}}` değişkeni yanlışlıkla `{{şehir}}` olarak çevrildiyse bunu gösterir. Yüzde işaretinin Türkçede sayının önüne alınmasını hata saymaz.
 
 ## Kurulum gerektirmeyen deneme
 
@@ -48,7 +48,9 @@ Laravel gibi projelerin `return [ … ];` biçimindeki PHP dil dosyaları da oku
 
 Flutter’ın `.arb` dosyaları komut satırında, GitHub Action’da ve tarayıcı sayfasında denetlenir. `@` ile başlayan açıklama anahtarları karşılaştırılmaz. Dosya adıyla uyuşmayan `@@locale` hata sayılır, çünkü Flutter bu durumda derlemeyi durdurur.
 
-Rails, Symfony ve vue-i18n projelerinin `.yml` ve `.yaml` dosyaları da okunur. `%{name}` ve `%name%` değişkenleri denetlenir. Türkçe bir Rails dosyası yanlışlıkla `en:` ile başlıyorsa hata verilir. Bütün bu dosyalar tarayıcı sayfasında da açılır ve düzenlenir. Dosyanın düzeni, tırnakları ve yorumları korunur. Kod olan veya birkaç anahtarın paylaştığı değerler elle değiştirilmelidir. JavaScript, TypeScript, PHP ve YAML dosyalarında anahtar silmek de elle yapılır.
+Android projelerinin `values/strings.xml` dosyaları `values-tr/strings.xml` gibi çevirileriyle karşılaştırılır. `%1$s` gibi değişkenler ve çoğul biçimleri denetlenir. Eksik çeviride Android İngilizce metni gösterir, bu yüzden önce `--only placeholder,type,blank,plural,tag` ile bozuk çevirileri aramak iyi bir başlangıçtır.
+
+Rails, Symfony ve vue-i18n projelerinin `.yml` ve `.yaml` dosyaları da okunur. `%{name}` ve `%name%` değişkenleri denetlenir. Türkçe bir Rails dosyası yanlışlıkla `en:` ile başlıyorsa hata verilir. Bütün bu dosyalar tarayıcı sayfasında da açılır ve düzenlenir. Dosyanın düzeni, tırnakları ve yorumları korunur. Kod olan veya birkaç anahtarın paylaştığı değerler elle değiştirilmelidir. JSON ve ARB dışındaki dosyalarda anahtar silmek de elle yapılır.
 
 Ayarları `dizelint.config.json` dosyasına yazarsan yalnızca `dizelint` komutu yeterli olur. `folders`, `sourceLanguage`, `ignore`, `only`, `syntax`, `baseline` ve `strict` ayarları kullanılabilir. Örnek [İngilizce kılavuzda](README.md#keep-settings-in-a-file).
 

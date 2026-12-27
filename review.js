@@ -77,7 +77,7 @@ function inWorkspace(root, path) {
 }
 
 export function readCatalog(root, path) {
-  if (isAbsolute(path) || !/\.(?:json|arb|php|ya?ml|[cm]?[jt]s)$/i.test(path)) throw new Error('Expected a relative .json, .arb, .js, .ts, .php or .yml path');
+  if (isAbsolute(path) || !/\.(?:json|arb|php|xml|ya?ml|[cm]?[jt]s)$/i.test(path)) throw new Error('Expected a relative .json, .arb, .js, .ts, .php, .xml or .yml path');
   const file = inWorkspace(root, path);
   if (!statSync(file).isFile()) throw new Error('Catalog must be a file inside the workspace');
   return new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(file));
@@ -125,14 +125,14 @@ export function run(args, env) {
   const problems = new Set();
   const entries = [], seen = new Set();
   let errors = 0;
-  for (const { source, target, locale, absent } of pairs) {
+  for (const { source, target, locale, sourceLocale, absent } of pairs) {
     let findings, result;
     const label = locale ?? localeOf(target) ?? target;
     try {
       const format = formatOf(source);
       if (format !== formatOf(target)) throw new Error('Source and translation formats differ');
       findings = absent ? (options.coverage ? [absentFile] : [])
-        : review(readCatalog(root, source), readCatalog(root, target), { ...options, format, onResult: r => { result = r; }, sourceLocale: localeOf(source), locale: localeOf(locale ?? target) });
+        : review(readCatalog(root, source), readCatalog(root, target), { ...options, format, onResult: r => { result = r; }, sourceLocale: localeOf(sourceLocale ?? source), locale: localeOf(locale ?? target) });
       if (absent) result = check(readCatalog(root, source), emptyCatalog[format], { format });
       entries.push({ label, result });
     } catch (error) {

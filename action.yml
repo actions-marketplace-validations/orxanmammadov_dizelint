@@ -1,18 +1,18 @@
 name: DizeLint locale review
-description: Check JSON, ARB, JavaScript, PHP and YAML translations and flag potentially untranslated ICU branches without installing project dependencies.
+description: Check JSON, ARB, JavaScript, PHP, YAML and Android XML translations and flag potentially untranslated ICU branches without installing project dependencies.
 branding:
   icon: globe
   color: purple
 inputs:
   directory:
-    description: Folder with all JSON, ARB, JavaScript, PHP or YAML catalogs. Replaces source and targets
+    description: Folder with all JSON, ARB, JavaScript, PHP, YAML or Android XML catalogs. Replaces source and targets
   source-language:
     description: Language to compare with when directory is set
     default: en
   ignore:
     description: Paths to skip when directory is set, one pattern per line
   source:
-    description: Reference JSON, ARB, JavaScript, PHP or YAML path relative to the repository root
+    description: Reference JSON, ARB, JavaScript, PHP, YAML or Android XML path relative to the repository root
   targets:
     description: Translation paths, one per line
   syntax:

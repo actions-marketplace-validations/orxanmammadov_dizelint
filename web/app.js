@@ -22,14 +22,15 @@ function samples() {
 }
 // Every pair has a source, a target and its latest result. "files" is the pair on screen.
 let pairs = samples(), files = pairs[0], folder = null;
-const optionsFor = ({ source, target, locale }) => ({ syntax, format: formatOf(source.name), targetFormat: formatOf(target.name),
-  sourceLocale: localeOf(source.name), locale: localeOf(locale ?? target.name) });
+const optionsFor = ({ source, target, locale, sourceLocale }) => ({ syntax, format: formatOf(source.name), targetFormat: formatOf(target.name),
+  sourceLocale: localeOf(sourceLocale ?? source.name), locale: localeOf(locale ?? target.name) });
 const blank = name => emptyCatalog[formatOf(name)] + '\n';
 const isJson = name => ['json', 'arb'].includes(formatOf(name));
 const extension = name => /\.\w+$/.exec(name)?.[0] ?? '.json';
 // Pasted text has no file name, so its first characters decide.
 function typeOf(text, name) {
   if (/^\uFEFF?\s*<\?php/.test(text)) return '.php';
+  if (/^\uFEFF?\s*<(?:\?xml|!--|resources)/.test(text)) return '.xml';
   if (/^\uFEFF?\s*\{/.test(text)) return formatOf(name) === 'arb' ? '.arb' : '.json';
   if (/^\uFEFF?\s*(?:\/[/*]|(?:import|export|const|let|var|module|exports)\b|['"]use strict)/.test(text)) return formatOf(name) === 'js' ? extension(name) : '.ts';
   if (/^(?!\s)[^\n]+:(?:\s|$)/m.test(text)) return formatOf(name) === 'yaml' ? extension(name) : '.yml';
@@ -122,7 +123,7 @@ function load(side, text, filename, typed) {
     return true;
   }
   if (typed) filename = side + typeOf(text, files[side].name);
-  if (!isCatalogPath(filename)) throw new Error(t('fileTypes'));
+  if (!isCatalogPath(filename) && !/\.xml$/i.test(filename)) throw new Error(t('fileTypes'));
   readPair(blank(filename), text, { format: formatOf(filename) });
   if ((side === 'target' || pairs.length > 1) && dirty() && !confirm(t('discard'))) return false;
   const pair = { source: files.source, target: files.target, [side]: entry(filename, text) };
@@ -159,8 +160,8 @@ async function openMany(found, language) {
     }
     let source;
     for (source of languages) {
-      for (const { source: from, target, locale, absent } of pairCatalogs(paths, source).pairs) {
-        const pair = { source: await catalog(from), target: absent ? entry(target, blank(target), true) : await catalog(target), locale };
+      for (const { source: from, target, locale, sourceLocale, absent } of pairCatalogs(paths, source).pairs) {
+        const pair = { source: await catalog(from), target: absent ? entry(target, blank(target), true) : await catalog(target), locale, sourceLocale };
         if (pair.source && pair.target) list.push(pair);
       }
       if (list.length) break;
@@ -286,7 +287,7 @@ function fileBox(side) {
     '<div class="file-info"><div class="label">' + t(side) + '</div><strong dir="auto">' + esc(file.name) + '</strong></div>' +
     '<button class="square" id="' + side + 'Paste"></button>' +
     '<button class="border" id="' + side + 'Pick">' + icon('up') + t('change') + '</button>' +
-    '<input type="file" accept=".json,.arb,.js,.mjs,.cjs,.ts,.mts,.cts,.php,.yml,.yaml" multiple hidden id="' + side + 'File">');
+    '<input type="file" accept=".json,.arb,.js,.mjs,.cjs,.ts,.mts,.cts,.php,.yml,.yaml,.xml" multiple hidden id="' + side + 'File">');
   button(side + 'Paste', 'edit', t('paste') + ' · ' + t(side));
   $(side + 'Paste').onclick = () => rawEditor(side);
   $(side + 'Pick').onclick = () => $(side + 'File').click();
