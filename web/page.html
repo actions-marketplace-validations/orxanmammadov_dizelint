@@ -12,40 +12,41 @@
 <style>/*STYLE*/</style>
 </head>
 <body>
-<header><div class="wrap bar">
-  <div class="brand"><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
-    <rect width="36" height="36" rx="10" fill="#5044d6"/>
-    <path d="M13 7.8c-7 0-.6 10.2-7.3 10.2C12.4 18 6 28.2 13 28.2M23 7.8c7 0 .6 10.2 7.3 10.2C23.6 18 30 28.2 23 28.2" stroke="white" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-    <path d="m13.2 18.4 3.3 3.3 6.3-7.4" fill="none" stroke="#a2ffdc" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
-  </svg>DizeLint</div>
+<header>
+  <div class="brand">Dize<span>Lint</span></div>
   <div class="spacer"></div><span class="privacy" id="privacy"></span>
-  <button class="quiet" id="help"></button><button class="border" id="lang"></button>
-</div></header>
-<main class="wrap">
+  <button class="quiet" id="help"></button><button class="quiet" id="lang"></button>
+</header>
+<main>
   <div class="row head">
-    <h1 id="title"></h1><span id="sample" class="badge"></span>
+    <h1 id="title"></h1><span id="sample" class="badge"></span><a id="repository" target="_blank" rel="noopener noreferrer" hidden></a>
     <div class="spacer"></div><button id="reset" class="quiet"></button>
     <button class="border" id="github"></button><button class="border" id="folder"></button><input type="file" id="folderInput" webkitdirectory multiple hidden>
-    <button class="border" id="report"></button><button class="primary" id="download"></button>
+    <button class="border" id="tell" hidden></button><button class="border" id="report"></button><button class="primary" id="download"></button>
   </div>
-  <section class="inputs">
-    <div class="file" id="source"></div><span class="arrow" id="flow"></span><div class="file" id="target"></div>
-  </section>
-  <section id="languages" aria-labelledby="languagesTitle" hidden>
-    <div class="row"><h2 id="languagesTitle"></h2><span class="count" id="languagesCount"></span><a id="repository" target="_blank" rel="noopener noreferrer" hidden></a><div class="spacer"></div>
-      <button class="border" id="tell" hidden></button><select id="fileSelect"></select>
-      <label class="format" id="sourceLanguage"><span id="sourceLabel"></span><select id="sourceSelect"></select></label></div>
-    <div id="cards"></div>
-  </section>
-  <div id="summary" class="row"></div>
-  <section class="panes">
-    <aside>
-      <div class="row list-head"><h2 id="heading"></h2><span class="count" id="count"></span><div class="spacer"></div><select id="filter"></select></div>
-      <label class="search" id="searchBox"><input id="search" type="search" autocomplete="off"></label>
-      <div id="list"></div>
-    </aside>
-    <section id="detail" aria-live="polite"></section>
-  </section>
+  <div class="desk">
+    <section id="languages" aria-labelledby="languagesTitle" hidden>
+      <div class="row"><h2 id="languagesTitle"></h2><span class="count" id="languagesCount"></span>
+        <label class="format" id="sourceLanguage"><span id="sourceLabel"></span><select id="sourceSelect"></select></label></div>
+      <div id="cards"></div>
+      <div id="code" hidden></div>
+    </section>
+    <div class="work">
+      <section class="inputs">
+        <div class="file" id="source"></div><span class="arrow" id="flow"></span><div class="file" id="target"></div>
+      </section>
+      <select id="fileSelect"></select>
+      <div id="summary" class="row"></div>
+      <section class="panes">
+        <aside>
+          <div class="row list-head"><h2 id="heading"></h2><span class="count" id="count"></span><div class="spacer"></div><select id="filter"></select></div>
+          <label class="search" id="searchBox"><input id="search" type="search" autocomplete="off"></label>
+          <div id="list"></div>
+        </aside>
+        <section id="detail" aria-live="polite"></section>
+      </section>
+    </div>
+  </div>
   <footer class="row">
     <span id="note"></span><div class="spacer"></div>
     <a class="quiet" href="https://github.com/orxanmammadov/dizelint" target="_blank" rel="noreferrer">GitHub</a>

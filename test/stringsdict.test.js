@@ -45,7 +45,7 @@ test('changes, adds and removes texts without touching the rest', () => {
   assert.equal(write(en, old, options('pl'), ['k', 'n', 'other'], '%d < &'), pl({ one:'%d plik', other:'%d &lt; &amp;' }, message('old', 'y', {})));
   assert.equal(write(en, old, options('pl'), ['k', 'n', 'few'], '%d pliki'), pl({ one:'%d plik', few:'%d pliki', other:'x' }, message('old', 'y', {})));
   assert.throws(() => write(en, old, options('pl'), ['k'], 'x'), ManualEdit);
-  assert.deepEqual(removeExtra(en, old, options('pl')), { text:pl({ one:'%d plik', other:'x' }), count:1, left:0 });
+  assert.deepEqual(removeExtra(en, old, options('pl')), { text:pl({ one:'%d plik', other:'x' }), count:1, left:0, kept:[] });
 });
 test('adds a new text with all its plural forms', () => {
   const first = message('a', '%#@n@', { n:['d', { one:'x', other:'%d' }] }), last = message('z', '%#@n@', { n:['d', { one:'x', other:'%d' }] });

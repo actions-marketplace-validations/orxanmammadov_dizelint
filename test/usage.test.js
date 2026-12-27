@@ -58,13 +58,13 @@ function project(t, files) {
   t.after(() => rmSync(cwd, { recursive:true, force:true }));
   const put = (name, text) => { mkdirSync(join(cwd, name, '..'), { recursive:true }); writeFileSync(join(cwd, name), text); };
   for (const [name, text] of Object.entries(files)) put(name, text);
-  return { put, read:name => readFileSync(join(cwd, name), 'utf8'), run:(tool, ...args) => spawnSync(process.execPath, [join(root, tool), ...args], { cwd, encoding:'utf8', env:{ ...process.env, GITHUB_WORKSPACE:'', GITHUB_STEP_SUMMARY:'' } }) };
+  return { put, path:name => join(cwd, name), read:name => readFileSync(join(cwd, name), 'utf8'), run:(tool, ...args) => spawnSync(process.execPath, [join(root, tool), ...args], { cwd, encoding:'utf8', env:{ ...process.env, GITHUB_WORKSPACE:'', GITHUB_STEP_SUMMARY:'' } }) };
 }
 const files = { 'l/en.json':'{"a":{"b":"x"}}', 'l/tr.json':'{"a":{"b":"y","used":"z","old":"w"}}', 'src/a.js':"t('a.used')\nt('a.b')\n", 'node_modules/p/i.js':"t('a.old')" };
 test('--prune keeps what the code uses', t => {
   const p = project(t, files);
   const result = p.run('bin/dizelint.js', 'l', '--prune');
-  assert.match(result.stderr, /kept 1 in l\/tr\.json that the code may use: \/a\/used \(src\/a\.js\)/);
+  assert.match(result.stderr, /kept 1 in l\/tr\.json that may be used: \/a\/used \(src\/a\.js\)/);
   assert.equal(p.read('l/tr.json'), '{"a":{"b":"y","used":"z"}}');
   assert.equal(p.run('bin/dizelint.js', 'l', '--prune', '--code', 'none').status, 0);
   assert.equal(p.read('l/tr.json'), '{"a":{"b":"y"}}');
@@ -92,4 +92,28 @@ test('cli and action report undefined keys', t => {
   assert.match(action.stdout, /::error file=src\/a\.js,line=1,title=DizeLint::a\.used/);
   p.put('dizelint.config.json', '{"folders":["l"],"code":["src"],"only":["blank"]}');
   assert.equal(p.run('review.cjs').status, 0);
+});
+test('keys can come from a database or a server', t => {
+  const p = project(t, { 'l/en.json':'{"a":"x"}', 'l/tr.json':'{"a":"y","error":{"card":"1","late":"2"},"role":{"admin":"3"},"plan":"4","old":{"x":"5"},"title":"6"}',
+    'src/a.js':"t('a')", 'db/seed.sql':"INSERT INTO e VALUES ('error.card');", 'data.json':'{"title":"role"}', 'export.txt':'plan\n', 'dizelint.config.json':'{"folders":["l"],"keep":["role.*"]}' });
+  p.put('report.json', p.run('bin/dizelint.js', '--format', 'json').stdout);
+  const result = p.run('bin/dizelint.js', '--prune', '--code', '.', '--code', 'export.txt', '--keep', 'error.l*');
+  assert.match(result.stderr, /kept 4 .*\/error\/card \(db\/seed\.sql\), \/error\/late \(the settings\), \/role\/admin \(the settings\), \/plan \(export\.txt\)/);
+  assert.equal(p.read('l/tr.json'), '{"a":"y","error":{"card":"1","late":"2"},"role":{"admin":"3"},"plan":"4"}');
+});
+test('a group stays when the code builds its keys', t => {
+  const p = project(t, { 'l/en.json':'{"a":"x"}', 'l/tr.json':'{"a":"y","role":{"admin":"1","user":"2"},"old":{"x":"3"}}', 'src/a.js':"t('role.' + name)" });
+  p.run('bin/dizelint.js', 'l', '--prune');
+  assert.equal(p.read('l/tr.json'), '{"a":"y","role":{"admin":"1","user":"2"}}');
+});
+test('--prune reads ignored and hidden code, and names large files', t => {
+  const p = project(t, { 'l/en.json':'{"a":"x"}', 'l/tr.json':'{"a":"y","b":{"c":"1"},"d":{"e":"2"},"f":"3"}', 'old/a.js':"t('b.c')", '.storybook/a.js':"t('d.e')", 'big.js':'//' + 'x'.repeat(1_000_001) });
+  const result = p.run('bin/dizelint.js', 'l', '--prune', '--ignore', 'old');
+  assert.match(result.stderr, /over 1 MB: big\.js/);
+  assert.equal(p.read('l/tr.json'), '{"a":"y","b":{"c":"1"},"d":{"e":"2"}}');
+});
+test('--prune also works with absolute paths', t => {
+  const p = project(t, { 'l/en.json':'{"a":"x"}', 'l/tr.json':'{"a":"y","old.key":"z"}', 'src/a.js':"t('a')" });
+  p.run('bin/dizelint.js', p.path('l'), '--prune');
+  assert.equal(p.read('l/tr.json'), '{"a":"y"}');
 });

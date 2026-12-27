@@ -4,9 +4,9 @@ import { readFileSync as read, writeFileSync as write } from 'node:fs';
 const file = path => read(path, 'utf8').replace(/\r\n/g, '\n');
 const licenses = [
   '@formatjs/icu-messageformat-parser', '@formatjs/icu-skeleton-parser',
-  'jsonc-parser', 'yaml', '@fontsource-variable/manrope', '@fontsource-variable/jetbrains-mono'
+  'jsonc-parser', 'yaml', '@fontsource-variable/source-sans-3', '@fontsource-variable/jetbrains-mono'
 ].map(pkg => pkg + '\n' + file('node_modules/' + pkg + (pkg.startsWith('@font') || pkg === 'yaml' ? '/LICENSE' : '/LICENSE.md'))).join('\n\n');
-const fonts = ['manrope', 'jetbrains-mono'].map(name => {
+const fonts = ['source-sans-3', 'jetbrains-mono'].map(name => {
   const root = 'node_modules/@fontsource-variable/' + name + '/';
   return file(root + 'index.css').match(/@font-face\s*\{[^}]+\}/g)
     .filter(block => block.includes('-latin-'))

@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { posix, sep } from 'node:path';
-import { check, CatalogError, countMessages, emptyCatalog, formatOf, localeOf, repeats, rules, syntaxes } from '../lib/check.js';
+import { check, CatalogError, countMessages, emptyCatalog, formatOf, localeOf, pointer, repeats, rules, syntaxes } from '../lib/check.js';
 import { absentFile, discover } from '../lib/discover.js';
 import { fixAll } from '../lib/fix.js';
 import { removeExtra } from '../lib/write.js';
@@ -12,7 +11,8 @@ import { baseline, identity } from '../lib/baseline.js';
 import { isStringCatalog } from '../lib/pairs.js';
 import { catalogPairs } from '../lib/xcstrings.js';
 import { decode, encode } from '../lib/encoding.js';
-import { findUses, readCode, readSources } from '../lib/usage.js';
+import { readCode } from '../lib/code.js';
+import { keeping, readSources } from '../lib/usage.js';
 
 const help = [
   'dizelint [options] SOURCE TARGET [TARGET2 ...]    JSON, ARB, JS, TS, PHP, .strings, XML or YAML files',
@@ -28,8 +28,9 @@ const help = [
   '  --format text|json|github|table|markdown  Findings, or a table of languages (default text)',
   '  --fix                        Correct renamed variables in translations',
   '  --prune                      Remove keys that neither the source nor the code has',
-  '  --code FOLDER                Report keys that this code uses and the source lacks, repeatable',
+  '  --code FOLDER|FILE           Report keys that this code uses and the source lacks, repeatable',
   '                               (--prune reads the current folder without it, "none" reads nothing)',
+  '  --keep PATTERN               Never remove these keys, as in "errors.*", repeatable',
   '  --strict                     Fail on warnings too',
   '  -h, --help                   Show help',
   'Exit 0 = clean or warnings only, 1 = findings, 2 = input/usage error.'
@@ -93,7 +94,7 @@ function run() {
     options: {
       syntax: { type: 'string' }, format: { type: 'string', default: 'text' },
       strict: { type: 'boolean' }, only: { type: 'string' }, baseline: { type: 'string' }, locale: { type: 'string' },
-      'source-language': { type: 'string' }, ignore: { type: 'string', multiple: true }, config: { type: 'string' }, prune: { type: 'boolean' }, code: { type: 'string', multiple: true }, fix: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
+      'source-language': { type: 'string' }, ignore: { type: 'string', multiple: true }, config: { type: 'string' }, prune: { type: 'boolean' }, code: { type: 'string', multiple: true }, keep: { type: 'string', multiple: true }, fix: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
     }
   });
   if (values.help) { console.log(help); return 0; }
@@ -128,14 +129,16 @@ function run() {
   const reports = [], entries = [], problems = new Set(), seen = new Set();
   // Without --code only --prune looks at the code.
   const folder = values.code ?? config.code, none = folder?.length === 1 && folder[0] === 'none';
+  const keep = keeping([...config.keep ?? [], ...values.keep ?? []]);
   let uses, fixed = 0;
   const sources = new Set(pairs.map(pair => pair.source));
   if (!none && (folder || values.prune)) {
-    const missing = folder?.find(path => !isFolder(path));
-    if (missing !== undefined) throw new Error('Cannot find the folder ' + missing);
+    const missing = folder?.find(path => !isFolder(path) && !isFile(path));
+    if (missing !== undefined) throw new Error('Cannot find ' + missing);
     const texts = [];
     for (const source of sources) try { texts.push(read(source)); } catch { /* reported below */ }
-    uses = findUses(readCode(folder ?? ['.'], { skip: new Set(pairs.flatMap(pair => [pair.source, pair.target].map(path => posix.normalize(path.split(sep).join('/'))))), ignored: ignoring(values.ignore) }), texts);
+    uses = readCode(folder ?? ['.'], { skip: [...pairs.flatMap(pair => [pair.source, pair.target]), values.baseline, configFile].filter(Boolean), catalogs: texts, keep });
+    if (values.prune && uses.large.length) console.error('DizeLint — not read, over 1 MB: ' + clean(uses.large.slice(0, 5).join(', ')) + (uses.large.length > 5 ? ', …' : ''));
     if (!uses.size) throw new Error('No code found in ' + (folder ?? ['this folder']).join(', ') + '. Name its folder with --code, or use --code none');
   }
   let failed = false, base, loaded;
@@ -162,14 +165,10 @@ function run() {
         }
       }
       if (values.prune && !absent) {
-        const kept = [];
-        const unused = found => wanted(found).filter(issue => {
-          const place = issue.code === 'extra' && uses?.use(issue.path, target);
-          if (place) kept.push(issue.pointer + ' (' + place + ')');
-          return !place;
-        });
-        const { text: corrected, count, left } = removeExtra(base, current, options, unused);
-        if (kept.length) console.error('DizeLint — kept ' + kept.length + ' in ' + clean(target) + ' that the code may use: ' + clean(kept.slice(0, 5).join(', ')) + (kept.length > 5 ? ', …' : ''));
+        const used = path => uses ? uses.use(path, target) : keep(path) && 'the settings';
+        const { text: corrected, count, left, kept } = removeExtra(base, current, options, wanted, used);
+        if (kept.length) console.error('DizeLint — kept ' + kept.length + ' in ' + clean(target) + ' that may be used: ' +
+          clean(kept.slice(0, 5).map(([path, place]) => pointer(path) + ' (' + place + ')').join(', ')) + (kept.length > 5 ? ', …' : ''));
         if (count) {
           result = check(base, corrected, options);
           writeFileSync(target, encode(corrected, encodings.get(target)));
@@ -187,7 +186,7 @@ function run() {
       problems.add(e instanceof CatalogError ? (e.side === 'source' ? source : target) + ':' + e.line + ' ' + e.detail : e.message);
     }
   }
-  if (folder && uses) for (const { source, file, issues } of uses.undefinedKeys(readSources(sources, read))) {
+  if (folder && uses) for (const { source, file, issues } of uses.undefinedKeys(readSources(sources, read), ignoring(values.ignore))) {
     const found = issues.filter(i => selected.includes(i.code) && !previous.has(identity(source, file, i)));
     if (!found.length) continue;
     if (found.some(i => values.strict || i.severity === 'error')) failed = true;
