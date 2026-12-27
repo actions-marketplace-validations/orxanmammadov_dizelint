@@ -1,5 +1,5 @@
 import { check, countMessages, emptyCatalog, formatOf, holdsCatalog, localeOf, readPair, rules, syntaxes } from '../lib/check.js';
-import { applySuggestion, ManualEdit, write } from '../lib/write.js';
+import { applySuggestion, ManualEdit, pluralOutline, write } from '../lib/write.js';
 import { simpleTokens } from '../lib/tokens.js';
 import { absentFile, isCatalogPath, isStringCatalog, languagesIn, pairCatalogs, progress } from '../lib/pairs.js';
 import { describeProblems, GitHubError, linkTo, openRepository, parseRepository } from '../lib/github.js';
@@ -595,6 +595,22 @@ function commit(issue, value) {
   } catch (error) { toast(error.message === 'array-order' ? t('order') : error instanceof ManualEdit ? t('manual') : error.message); }
 }
 
+// A text with plurals needs the sentence and every form of its language.
+function pluralEditor(action, issue, { text, variables }) {
+  const field = (id, label, value, hint) => '<label class="label" for="' + id + '">' + label + '</label><textarea id="' + id + '" dir="auto" rows="2" placeholder="' + esc(hint) + '">' + esc(value) + '</textarea>';
+  action.insertAdjacentHTML('beforeend', '<div class="hint">' + t('pluralHint') + '</div>' + field('draft', t('sentence'), text, text) +
+    variables.map(({ name, forms, source }, i) => forms.map(form => field('form-' + i + '-' + form, '<code>' + esc(name) + '</code>&nbsp;· ' + t('form_' + form), '', source[form])).join('')).join('') +
+    '<div class="row"><div class="spacer"></div><button class="quiet" id="cancel">' + t('cancel') + '</button><button class="primary" id="save">' + icon('ok') + t('save') + '</button></div>');
+  $('save').onclick = () => {
+    const empty = [...action.querySelectorAll('textarea')].find(area => !area.value.trim());
+    if (empty) { empty.focus(); return toast(t('fillAll')); }
+    commit(issue, { text: $('draft').value, variables: Object.fromEntries(variables.map(({ name, forms }, i) =>
+      [name, Object.fromEntries(forms.map(form => [form, $('form-' + i + '-' + form).value]))])) });
+  };
+  $('cancel').onclick = detail;
+  $('draft').focus();
+}
+
 function detail() {
   if (files.error) {
     const side = files.error.side === 'source' ? 'source' : 'target';
@@ -620,7 +636,7 @@ function detail() {
   const suggestion = issue.suggestion !== undefined;
   const side = issue.side ?? 'target';
   const removable = !isStringCatalog(files.target.name);
-  const editable = !['extra', 'duplicate'].includes(issue.code) && issue.sourceType === 'string' && issue.code !== 'type' && side === 'target';
+  const editable = !['extra', 'duplicate'].includes(issue.code) && ['string', 'composed'].includes(issue.sourceType) && issue.code !== 'type' && side === 'target';
   let message = '';
   if (['placeholder', 'tag'].includes(issue.code) && !suggestion) {
     if (issue.missing.length) message += t('expected') + ' <code>' + esc(issue.missing.join(', ')) + '</code> ';
@@ -646,8 +662,10 @@ function detail() {
     $(id).onclick = () => { select(index + (id === 'next' ? 1 : -1)); $(id).focus({ preventScroll: true }); };
   }
   const action = $('action');
+  const plurals = issue.code === 'missing' && issue.sourceType === 'composed' && pluralOutline(files.source.text, files.target.text, optionsFor(files), issue.path);
   function editor() {
     action.querySelector('.proposal')?.remove();
+    if (plurals) return pluralEditor(action, issue, plurals);
     action.insertAdjacentHTML('beforeend', '<label class="label" for="draft">' + t('enter') +
       '</label><textarea id="draft" dir="auto"></textarea><div class="row"><div class="spacer"></div>' +
       '<button class="quiet" id="cancel">' + t('cancel') + '</button><button class="primary" id="save">' + icon('ok') + t('save') + '</button></div>');
@@ -656,7 +674,10 @@ function detail() {
     $('cancel').onclick = detail;
     $('draft').focus();
   }
-  if (suggestion) {
+  if (issue.sourceType === 'composed' && !plurals) {
+    action.insertAdjacentHTML('beforeend', '<button class="border" id="fix">' + icon('edit') + t('paste') + '</button>');
+    $('fix').onclick = () => rawEditor(side, issue.line);
+  } else if (suggestion) {
     html('action', '<div class="proposal"><div class="label">' + icon('bolt') + t('suggestion') + '</div>' +
       '<div class="phrase" dir="auto">' + highlight(issue.suggestion, issue.missing, 'source') + '</div>' +
       '<div class="row"><div class="spacer"></div><button class="quiet" id="edit">' + icon('edit') + t('edit') + '</button>' +

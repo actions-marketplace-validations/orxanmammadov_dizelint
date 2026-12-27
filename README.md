@@ -50,7 +50,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: orxanmammadov/dizelint@v0.17.0
+      - uses: orxanmammadov/dizelint@v0.18.0
         with:
           source: locales/en.json
           targets: |
@@ -96,7 +96,7 @@ The first comparison passes. The second finds two variable problems and returns 
 
 ```text
 dizelint [--syntax auto|simple|icu|laravel] [--only RULES] [--strict] [--locale TAG]
-         [--format text|json|github|table|markdown] [--fix] [--prune] [--baseline REPORT.json]
+         [--format text|json|github|table|markdown] [--fix] [--prune] [--code FOLDER] [--baseline REPORT.json]
          [--config FILE] SOURCE TARGET [MORE ...]
 
 dizelint [options] [--source-language TAG] [--ignore PATTERN] FOLDER [MORE_FOLDERS ...]
@@ -133,7 +133,17 @@ Use `--only placeholder,icu` for incomplete locales. An unreadable catalog does 
 
 ### Remove unknown keys
 
-`dizelint locales --prune` removes the keys that the source does not have, in every file type. Everything else in the file stays as it is. A key that cannot be removed safely is left and counted. Code that builds its keys, or reads a key from another file, may still need them, so commit first and review the difference. `--ignore`, `--only` and a baseline limit it like `--fix`.
+`dizelint locales --prune` removes the keys that the source does not have, in every file type. Everything else in the file stays as it is. A key that cannot be removed safely is left and counted. Keys that the code may use stay, and the output names the file. For this the current folder is read, or the folders given with `--code`. Without any code nothing is removed, unless you pass `--code none`.
+
+A key counts as used when it is written in the code (`t('cart.title')`, `R.string.title`, `l10n.title`), when the code builds it (`'error.' + code`, `` `status.${name}.label` ``), or when a framework reads it, as with `validation.php`. A key that comes from a database or a server is not visible in the code, so commit first and review the difference. `--ignore`, `--only` and a baseline limit it like `--fix`.
+
+### Find keys that the source lacks
+
+```sh
+dizelint locales --code src
+```
+
+This reports calls such as `t('cart.titel')`, `$t()`, `__()`, `<Trans i18nKey>` and `<FormattedMessage id>` whose key is in no source catalog, so people would see the key itself. The rule is called `undefined`. A call with a default text is a warning. Only keys with a group that a catalog has (`cart`) are reported, because others may belong to a library. Tests and comments are left out. Set `"code": ["src"]` in the settings file to include it in every run and in the GitHub Action.
 
 ### Compare languages
 
@@ -191,7 +201,7 @@ In `.arb` and all other ICU messages, a language may use only the plural branche
 - UTF-8 and UTF-16 files work, and a corrected file keeps its encoding. Comments stay where they are.
 - Property lists saved as `.strings` are not read.
 
-In `.stringsdict` files each sentence is put together from its plural forms before it is compared, so a language may split it in its own way. Missing `few` or `many` forms are warnings. Texts for a screen width are not compared, and a new text has to be added by hand.
+In `.stringsdict` files each sentence is put together from its plural forms before it is compared, so a language may split it in its own way. Missing `few` or `many` forms are warnings. Texts for a screen width are not compared. For a missing text the page asks for the sentence and for every form that the language needs, and writes the whole entry.
 
 String catalogs (`.xcstrings`) hold every language in one file. Pass the file or its folder, as in `dizelint Localizable.xcstrings`.
 

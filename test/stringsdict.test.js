@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { check, CatalogError, readPair } from '../lib/check.js';
-import { ManualEdit, removeExtra, write } from '../lib/write.js';
+import { emptyCatalog } from '../lib/check.js';
+import { ManualEdit, pluralOutline, removeExtra, write } from '../lib/write.js';
 import { zip } from '../lib/zip.js';
 
 const forms = (type, values) => `\t\t<dict>\n\t\t\t<key>NSStringFormatSpecTypeKey</key>\n\t\t\t<string>NSStringPluralRuleType</string>\n\t\t\t<key>NSStringFormatValueTypeKey</key>\n\t\t\t<string>${type}</string>\n` +
@@ -46,6 +47,21 @@ test('changes, adds and removes texts without touching the rest', () => {
   assert.throws(() => write(en, old, options('pl'), ['k'], 'x'), ManualEdit);
   assert.deepEqual(removeExtra(en, old, options('pl')), { text:pl({ one:'%d plik', other:'x' }), count:1, left:0 });
 });
+test('adds a new text with all its plural forms', () => {
+  const first = message('a', '%#@n@', { n:['d', { one:'x', other:'%d' }] }), last = message('z', '%#@n@', { n:['d', { one:'x', other:'%d' }] });
+  const en = plist(first, message('k', '%#@files@ in %@', { files:['ld', { one:'%ld file', other:'%ld files' }] }), last);
+  assert.deepEqual(pluralOutline(en, plist(), options('pl'), ['k']), { text:'%#@files@ in %@', variables:[{ name:'files', number:'%ld', forms:['one', 'few', 'many', 'other'],
+    source:{ one:'%ld file', few:'%ld files', many:'%ld files', other:'%ld files' } }] });
+  assert.equal(pluralOutline(en, en, options('tr'), ['k']), null);
+  const value = { text:'%#@files@ & %@', variables:{ files:{ one:'%ld dosya', other:'%ld dosya' } } }, made = message('k', '%#@files@ &amp; %@', { files:['ld', value.variables.files] });
+  const add = target => write(en, target, options('tr'), ['k'], value);
+  assert.equal(add(plist(first, last)), plist(first, made, last));
+  assert.equal(add(plist(first)), plist(first, made));
+  assert.equal(add(plist(first, last).replaceAll('\n', '\r\n')), plist(first, made, last).replaceAll('\n', '\r\n'));
+  assert.equal(add(plist()), plist(made));
+  assert.deepEqual(check(en, add(emptyCatalog.stringsdict), options('tr')).issues.map(i => i.code + i.pointer), ['missing/a', 'missing/z']);
+  assert.throws(() => add(add(plist())), ManualEdit);
+});
 test('explains broken property lists', () => {
   assert.throws(() => check(plist(), '<plist>\n<dict><key>a</key></dict></plist>', options('tr')), error => error instanceof CatalogError && error.line === 2);
   assert.throws(() => check(plist(), '<plist><dict>', options('tr')), CatalogError);
@@ -63,6 +79,15 @@ test('compares texts with substitutions in string catalogs', () => {
   const text = file(wrong);
   assert.equal(write(text, text, { format:'xcstrings', sourceLocale:'en', locale:'tr' }, ['%@: %lld files', 'n', 'other'], '%arg dosya').replace(/\s/g, ''),
     file(joined('%1$@: %#@n@', 2, { one:'%arg dosya', other:'%arg dosya' })).replace(/\s/g, ''));
+});
+test('adds a new text with substitutions to a string catalog', () => {
+  const unit = value => ({ stringUnit:{ state:'translated', value } });
+  const joined = (text, one, other) => ({ ...unit(text), substitutions:{ n:{ argNum:2, formatSpecifier:'lld', variations:{ plural:{ one:unit(one), other:unit(other) } } } } });
+  const file = more => JSON.stringify({ sourceLanguage:'en', strings:{ k:{ localizations:{ en:joined('%1$@: %#@n@', '%arg file', '%arg files'), ...more } } }, version:'1.0' }, null, 2);
+  const xcode = text => text.replace(/^(\s*"(?:[^"\\]|\\.)*"): /gm, '$1 : '), o = { format:'xcstrings', sourceLocale:'en', locale:'tr' };
+  const value = { text:'%#@n@: %1$@', variables:{ n:{ one:'%arg dosya', other:'%arg dosya' } } }, wanted = file({ tr:joined(value.text, '%arg dosya', '%arg dosya') });
+  for (const layout of [xcode, text => text]) assert.equal(write(layout(file()), layout(file()), o, ['k'], value), layout(wanted));
+  assert.deepEqual(check(wanted, wanted, o).issues, []);
 });
 
 test('removes keys in every file type', () => {
@@ -89,9 +114,9 @@ test('--prune removes unknown keys and respects a baseline', t => {
   const run = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL('../bin/dizelint.js', import.meta.url)), ...args], { cwd, encoding:'utf8' });
   put('l/en.json', '{"a":"{n}"}'); put('l/tr.json', '{"a":"{m} x","old":"y"}');
   put('b.json', run('l', '--format', 'json').stdout);
-  run('l', '--prune', '--baseline', 'b.json');
+  run('l', '--prune', '--code', 'none', '--baseline', 'b.json');
   assert.equal(get('l/tr.json'), '{"a":"{m} x","old":"y"}');
-  const result = run('l', '--prune', '--fix');
+  const result = run('l', '--prune', '--code', 'none', '--fix');
   assert.equal(result.status, 0, result.stdout);
   assert.match(result.stderr, /removed 1 unknown keys from l\/tr\.json/);
   assert.equal(get('l/tr.json'), '{"a":"{n} x"}');

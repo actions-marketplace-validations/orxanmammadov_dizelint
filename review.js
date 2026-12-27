@@ -8,6 +8,7 @@ import { ignoring, parseConfig } from './lib/config.js';
 import { baseline, identity } from './lib/baseline.js';
 import { catalogPairs } from './lib/xcstrings.js';
 import { decode } from './lib/encoding.js';
+import { findUses, readCode, readSources } from './lib/usage.js';
 
 // Compare literal slots inside like-for-like ICU cases. Restrict matches to
 // phrases or the words immediately surrounding #. Names and units can match
@@ -175,6 +176,20 @@ export function run(args, env) {
         const at = line ? ',line=' + line : '';
         console.log('::' + severity + ' file=' + filename + at + ',title=DizeLint::' + message);
       } else console.log('  ' + severity + ' ' + message);
+    }
+  }
+  // Keys that the code asks for, with "code" in the settings.
+  if (config.code && config.code[0] !== 'none' && (!config.only || config.only.includes('undefined'))) {
+    for (const path of config.code) if (isAbsolute(path) || !statSync(inWorkspace(root, path)).isDirectory()) throw new Error('Expected a relative folder in "code"');
+    const paths = new Set(pairs.map(pair => pair.source)), get = path => readCatalog(root, path), texts = [];
+    for (const path of paths) try { texts.push(get(path)); } catch { /* reported above */ }
+    const files = readCode(config.code, { root, ignored: ignoring(config.ignore), skip: new Set(pairs.flatMap(pair => [pair.source, pair.target])) });
+    for (const { source, file, issues } of findUses(files, texts).undefinedKeys(readSources(paths, get))) {
+      for (const issue of issues.filter(item => !accepted.has(identity(source, file, item)))) {
+        const severity = config.strict ? 'error' : issue.severity, message = escape(issue.path[0] + ' — the code asks for this key, but the source does not have it');
+        if (severity === 'error') errors++;
+        console.log(action ? '::' + severity + ' file=' + escape(file).replaceAll(':', '%3A').replaceAll(',', '%2C') + ',line=' + issue.line + ',title=DizeLint::' + message : '  ' + severity + ' ' + escape(file) + ':' + issue.line + ' ' + message);
+      }
     }
   }
   // GitHub shows this table on the page of the workflow run.

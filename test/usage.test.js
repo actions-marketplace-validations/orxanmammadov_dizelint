@@ -1,0 +1,95 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { readPair } from '../lib/check.js';
+import { findUses } from '../lib/usage.js';
+
+const uses = (files, ...catalogs) => findUses(new Map(Object.entries(files)), catalogs);
+const used = (text, key, { file = 'a.js', catalog = 'l/tr.json', ...rest } = {}) => uses({ [file]:text }, ...Object.values(rest)).use(key.split('/'), catalog) !== undefined;
+
+test('finds keys written in the code', () => {
+  assert.ok(used("t('cart/title')", 'cart/title'));
+  assert.ok(used("i18n.t('shop:cart.title')", 'cart/title'));
+  assert.ok(used('<p>{{ $t("save") }}</p>', 'save'));
+  assert.ok(used('getString(R.string.app_name)', 'app_name', { file:'A.kt', catalog:'values-tr/strings.xml' }));
+  assert.ok(used('AppLocalizations.of(context)!.helloWorld', 'helloWorld'));
+  assert.ok(used("NSLocalizedString(@\"Save changes\", nil)", 'Save changes', { file:'a.m' }));
+  assert.ok(used("__('It\\'s here')", "It's here", { file:'a.php' }));
+  assert.ok(used("t('item', { count })", 'item_other'));
+  assert.ok(used("const t = useTranslations('cart.list'); t('title')", 'cart/list/title'));
+  assert.ok(used("t('.heading')", 'users/show/heading', { file:'a.erb', catalog:'tr.yml' }));
+  assert.ok(used("I18n.t('labels')", 'labels/name', { file:'a.rb', catalog:'tr.yml' }));
+  assert.ok(used('', 'common/save', { source:'{"x":"$t(common.save) now"}' }));
+});
+test('a word in the code is not yet a key', () => {
+  assert.ok(!used('function save() {}', 'save'));
+  assert.ok(!used("t('cart.titles')", 'cart/title'));
+  assert.ok(!used("t('cart.title')", 'menu/title'));
+});
+test('keeps keys that the code builds', () => {
+  assert.ok(used("t('error.' + code)", 'error/404'));
+  assert.ok(!used("t('error.' + code)", 'warning/404'));
+  assert.ok(used('t(`status.${name}.label`)', 'status/open/label'));
+  assert.ok(!used('t(`status.${name}.label`)', 'status/open/hint'));
+  assert.ok(used('t(`sound ${name}`)', 'sound bell'));
+  assert.ok(used("__('messages.'.$code)", 'e1', { file:'a.php', catalog:'lang/tr/messages.php' }));
+  assert.ok(used('t("roles.#{role}")', 'roles/admin', { file:'a.rb', catalog:'tr.yml' }));
+  assert.ok(used("t(name + '.title')", 'cart/title'));
+  assert.ok(used('', 'required', { catalog:'lang/tr/validation.php' }));
+});
+test('reports keys that the source lacks', () => {
+  const source = '{"cart":{"title":"x","item_one":"a","item_other":"b"},"flat.key":"y"}';
+  const node = readPair(source, source, {})[0];
+  const missing = (text, file = 'a.js') => uses({ [file]:text }).undefinedKeys([['l/en.json', node]]).flatMap(r => r.issues.map(i => i.path[0] + ':' + i.line + ' ' + i.severity));
+  assert.deepEqual(missing("t('cart.title')\nt('cart.titel')\nt('cart.item', { count })\nt('en:cart.title')\nt('flat.key')"), ['cart.titel:2 error']);
+  assert.deepEqual(missing("t('cart.new', 'New')\n$t('cart.old', { defaultValue: 'Old' })"), ['cart.new:1 warning', 'cart.old:2 warning']);
+  assert.deepEqual(missing("// t('cart.no')\nt('cart.' + x)\nt('other.lib')\nset('cart.no')\nt('cart')"), []);
+  assert.deepEqual(missing("t('cart.no')", 'src/a.test.js'), []);
+  assert.deepEqual(missing('<Trans i18nKey="cart.gone" />', 'a.jsx'), ['cart.gone:1 error']);
+});
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+function project(t, files) {
+  const cwd = mkdtempSync(join(tmpdir(), 'dizelint-code-'));
+  t.after(() => rmSync(cwd, { recursive:true, force:true }));
+  const put = (name, text) => { mkdirSync(join(cwd, name, '..'), { recursive:true }); writeFileSync(join(cwd, name), text); };
+  for (const [name, text] of Object.entries(files)) put(name, text);
+  return { put, read:name => readFileSync(join(cwd, name), 'utf8'), run:(tool, ...args) => spawnSync(process.execPath, [join(root, tool), ...args], { cwd, encoding:'utf8', env:{ ...process.env, GITHUB_WORKSPACE:'', GITHUB_STEP_SUMMARY:'' } }) };
+}
+const files = { 'l/en.json':'{"a":{"b":"x"}}', 'l/tr.json':'{"a":{"b":"y","used":"z","old":"w"}}', 'src/a.js':"t('a.used')\nt('a.b')\n", 'node_modules/p/i.js':"t('a.old')" };
+test('--prune keeps what the code uses', t => {
+  const p = project(t, files);
+  const result = p.run('bin/dizelint.js', 'l', '--prune');
+  assert.match(result.stderr, /kept 1 in l\/tr\.json that the code may use: \/a\/used \(src\/a\.js\)/);
+  assert.equal(p.read('l/tr.json'), '{"a":{"b":"y","used":"z"}}');
+  assert.equal(p.run('bin/dizelint.js', 'l', '--prune', '--code', 'none').status, 0);
+  assert.equal(p.read('l/tr.json'), '{"a":{"b":"y"}}');
+});
+test('--prune removes nothing when there is no code to look at', t => {
+  const { 'src/a.js':_, 'node_modules/p/i.js':__, ...rest } = files, p = project(t, rest);
+  const result = p.run('bin/dizelint.js', 'l', '--prune');
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /No code found/);
+  assert.equal(p.read('l/tr.json'), files['l/tr.json']);
+  assert.equal(p.run('bin/dizelint.js', 'l', '--code', 'nowhere').status, 2);
+});
+test('cli and action report undefined keys', t => {
+  const p = project(t, files);
+  const result = p.run('bin/dizelint.js', 'l', '--code', 'src');
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /src\/a\.js:1 {2}error {2}undefined \/a\.used/);
+  p.put('b.json', p.run('bin/dizelint.js', 'l', '--code', 'src', '--format', 'json').stdout);
+  assert.equal(p.run('bin/dizelint.js', 'l', '--code', 'src', '--baseline', 'b.json').status, 0);
+  assert.equal(p.run('bin/dizelint.js', 'l').status, 0);
+  p.put('dizelint.config.json', '{"folders":["l"],"code":["src"]}');
+  assert.equal(p.run('bin/dizelint.js').status, 1);
+  const action = p.run('review.cjs');
+  assert.equal(action.status, 1, action.stderr);
+  assert.match(action.stdout, /::error file=src\/a\.js,line=1,title=DizeLint::a\.used/);
+  p.put('dizelint.config.json', '{"folders":["l"],"code":["src"],"only":["blank"]}');
+  assert.equal(p.run('review.cjs').status, 0);
+});

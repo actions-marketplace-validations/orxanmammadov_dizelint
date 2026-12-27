@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
+import { posix, sep } from 'node:path';
 import { check, CatalogError, countMessages, emptyCatalog, formatOf, localeOf, repeats, rules, syntaxes } from '../lib/check.js';
 import { absentFile, discover } from '../lib/discover.js';
 import { fixAll } from '../lib/fix.js';
@@ -11,6 +12,7 @@ import { baseline, identity } from '../lib/baseline.js';
 import { isStringCatalog } from '../lib/pairs.js';
 import { catalogPairs } from '../lib/xcstrings.js';
 import { decode, encode } from '../lib/encoding.js';
+import { findUses, readCode, readSources } from '../lib/usage.js';
 
 const help = [
   'dizelint [options] SOURCE TARGET [TARGET2 ...]    JSON, ARB, JS, TS, PHP, .strings, XML or YAML files',
@@ -25,7 +27,9 @@ const help = [
   '  --baseline REPORT.json       Ignore findings in a previous JSON report',
   '  --format text|json|github|table|markdown  Findings, or a table of languages (default text)',
   '  --fix                        Correct renamed variables in translations',
-  '  --prune                      Remove keys that the source does not have',
+  '  --prune                      Remove keys that neither the source nor the code has',
+  '  --code FOLDER                Report keys that this code uses and the source lacks, repeatable',
+  '                               (--prune reads the current folder without it, "none" reads nothing)',
   '  --strict                     Fail on warnings too',
   '  -h, --help                   Show help',
   'Exit 0 = clean or warnings only, 1 = findings, 2 = input/usage error.'
@@ -49,7 +53,7 @@ function describe(issue) {
   if (issue.code === 'plural') return 'this language also needs the "' + issue.category + '" form';
   if (issue.code === 'type') return 'expected ' + issue.sourceType + ', found ' + issue.targetType;
   if (issue.code === 'icu') return issue.side + ' — ' + issue.detail;
-  return { duplicate: 'key appears twice, the text on line ' + issue.firstLine + ' is lost', blank: 'empty translation', untranslated: 'same text as the source', missing: 'key absent from target', extra: 'key absent from source' }[issue.code];
+  return { undefined: 'the code asks for this key, but the source does not have it', duplicate: 'key appears twice, the text on line ' + issue.firstLine + ' is lost', blank: 'empty translation', untranslated: 'same text as the source', missing: 'key absent from target', extra: 'key absent from source' }[issue.code];
 }
 
 function formatFor(source, target) {
@@ -89,7 +93,7 @@ function run() {
     options: {
       syntax: { type: 'string' }, format: { type: 'string', default: 'text' },
       strict: { type: 'boolean' }, only: { type: 'string' }, baseline: { type: 'string' }, locale: { type: 'string' },
-      'source-language': { type: 'string' }, ignore: { type: 'string', multiple: true }, config: { type: 'string' }, prune: { type: 'boolean' }, fix: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
+      'source-language': { type: 'string' }, ignore: { type: 'string', multiple: true }, config: { type: 'string' }, prune: { type: 'boolean' }, code: { type: 'string', multiple: true }, fix: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
     }
   });
   if (values.help) { console.log(help); return 0; }
@@ -122,7 +126,18 @@ function run() {
   const pairs = findPairs(paths, values, read);
   const previous = values.baseline === undefined ? new Set() : baseline(read(values.baseline));
   const reports = [], entries = [], problems = new Set(), seen = new Set();
-  let fixed = 0;
+  // Without --code only --prune looks at the code.
+  const folder = values.code ?? config.code, none = folder?.length === 1 && folder[0] === 'none';
+  let uses, fixed = 0;
+  const sources = new Set(pairs.map(pair => pair.source));
+  if (!none && (folder || values.prune)) {
+    const missing = folder?.find(path => !isFolder(path));
+    if (missing !== undefined) throw new Error('Cannot find the folder ' + missing);
+    const texts = [];
+    for (const source of sources) try { texts.push(read(source)); } catch { /* reported below */ }
+    uses = findUses(readCode(folder ?? ['.'], { skip: new Set(pairs.flatMap(pair => [pair.source, pair.target].map(path => posix.normalize(path.split(sep).join('/'))))), ignored: ignoring(values.ignore) }), texts);
+    if (!uses.size) throw new Error('No code found in ' + (folder ?? ['this folder']).join(', ') + '. Name its folder with --code, or use --code none');
+  }
   let failed = false, base, loaded;
   for (const { source, target, locale, sourceLocale, absent } of pairs) {
     // One unreadable file must not hide the findings in the others.
@@ -147,7 +162,14 @@ function run() {
         }
       }
       if (values.prune && !absent) {
-        const { text: corrected, count, left } = removeExtra(base, current, options, wanted);
+        const kept = [];
+        const unused = found => wanted(found).filter(issue => {
+          const place = issue.code === 'extra' && uses?.use(issue.path, target);
+          if (place) kept.push(issue.pointer + ' (' + place + ')');
+          return !place;
+        });
+        const { text: corrected, count, left } = removeExtra(base, current, options, unused);
+        if (kept.length) console.error('DizeLint — kept ' + kept.length + ' in ' + clean(target) + ' that the code may use: ' + clean(kept.slice(0, 5).join(', ')) + (kept.length > 5 ? ', …' : ''));
         if (count) {
           result = check(base, corrected, options);
           writeFileSync(target, encode(corrected, encodings.get(target)));
@@ -164,6 +186,12 @@ function run() {
       entries.push({ label: locale ?? localeOf(target) ?? target, checked: loaded === source ? countMessages(base, formatOf(source)) : 0 });
       problems.add(e instanceof CatalogError ? (e.side === 'source' ? source : target) + ':' + e.line + ' ' + e.detail : e.message);
     }
+  }
+  if (folder && uses) for (const { source, file, issues } of uses.undefinedKeys(readSources(sources, read))) {
+    const found = issues.filter(i => selected.includes(i.code) && !previous.has(identity(source, file, i)));
+    if (!found.length) continue;
+    if (found.some(i => values.strict || i.severity === 'error')) failed = true;
+    reports.push({ source, target: file, checked: 0, issues: found });
   }
   if (values.format === 'json') console.log(JSON.stringify(reports, null, 2));
   else if (values.format === 'table') console.log(toTable(summarize(entries)));
@@ -189,7 +217,7 @@ function run() {
     const all = reports.flatMap(r => r.issues);
     const errors = all.filter(i => i.severity === 'error').length;
     const total = reports.reduce((sum, r) => sum + r.checked, 0);
-    console.log('DizeLint · ' + reports.length + ' translations · ' + total + ' checked · ' +
+    console.log('DizeLint · ' + entries.length + ' translations · ' + total + ' checked · ' +
       errors + ' errors · ' + (all.length - errors) + ' warnings');
   }
   if (values.fix && !fixed) console.error('DizeLint — nothing to correct automatically');
