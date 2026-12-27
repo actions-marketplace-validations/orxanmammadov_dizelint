@@ -8,7 +8,7 @@ import { ignoring, parseConfig } from './lib/config.js';
 import { baseline, identity } from './lib/baseline.js';
 import { catalogPairs } from './lib/xcstrings.js';
 import { decode } from './lib/encoding.js';
-import { readCode } from './lib/code.js';
+import { hardcodedIssues, readCode } from './lib/code.js';
 import { describeUse } from './lib/given.js';
 import { keeping, readSources } from './lib/usage.js';
 import { excerpts, findOutdated, groupOutdated } from './lib/history.js';
@@ -195,13 +195,15 @@ export function run(args, env) {
     if (severity === 'error') errors++;
     console.log(action ? '::' + severity + ' file=' + escape(source).replaceAll(':', '%3A').replaceAll(',', '%2C') + ',line=' + sourceLine + ',title=DizeLint::' + message : '  ' + severity + ' ' + escape(source) + ':' + sourceLine + ' ' + message);
   }
-  // Keys and variables that the code asks for, with "code" in the settings.
-  if (config.code && config.code[0] !== 'none' && (!config.only || config.only.some(code => code === 'undefined' || code === 'unfilled'))) {
-    for (const path of config.code) if (isAbsolute(path) || !inWorkspace(root, path)) throw new Error('Expected a relative path in "code"');
+  // Keys and variables that the code asks for, with "code" in the settings. Texts in the code only when "only" names them.
+  const hardcoded = config.only?.includes('hardcoded') && config.code?.[0] !== 'none', code = config.code ?? (hardcoded ? ['.'] : undefined);
+  if (code && code[0] !== 'none' && (!config.only || config.only.some(rule => ['undefined', 'unfilled', 'hardcoded'].includes(rule)))) {
+    for (const path of code) if (isAbsolute(path) || !inWorkspace(root, path)) throw new Error('Expected a relative path in "code"');
     const paths = new Set(pairs.map(pair => pair.source)), get = path => readCatalog(root, path), texts = [];
     for (const path of paths) try { texts.push(get(path)); } catch { /* reported above */ }
-    const uses = readCode(config.code, { root, keep: keeping(config.keep), catalogs: texts, skip: pairs.flatMap(pair => [pair.source, pair.target]) });
-    for (const { source, file, issues } of uses.codeIssues(readSources(paths, get), ignoring(config.ignore))) {
+    const skip = pairs.flatMap(pair => [pair.source, pair.target]), sources = readSources(paths, get), ignored = ignoring(config.ignore);
+    const uses = readCode(code, { root, keep: keeping(config.keep), catalogs: texts, skip });
+    for (const { source, file, issues } of [...uses.codeIssues(sources, ignored), ...hardcoded ? hardcodedIssues(code, sources, { root, skip, ignored }) : []]) {
       for (const issue of issues.filter(item => (!config.only || config.only.includes(item.code)) && !accepted.has(identity(source, file, item)))) {
         const severity = config.strict ? 'error' : issue.severity, message = escape(issue.path[0] + ' — ' + describeUse(issue));
         if (severity === 'error') errors++;

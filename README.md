@@ -59,6 +59,7 @@ Findings appear as annotations on the pull request and in the summary of the run
 | Outdated texts | The original changed after it was translated, according to the Git history |
 | Use in code | `t('cart.titel')` has no text, or the code never passes `{name}` |
 | Unused texts | No code shows the text, but it is still translated into every language |
+| Texts in the code | `<button>Save</button>` stays English, although `common.save` is translated |
 
 ## Commands
 
@@ -70,6 +71,7 @@ Findings appear as annotations on the pull request and in the summary of the run
 | `dizelint --fix` | Restore renamed variables |
 | `dizelint --only outdated` | List translations that are older than their original |
 | `dizelint unused` | List texts that no code uses. `--remove` deletes them in every language |
+| `dizelint hardcoded` | List texts that are written in the code, with their key if there is one |
 
 [All options and the settings file](https://github.com/orxanmammadov/dizelint/blob/main/docs/command-line.md)
 

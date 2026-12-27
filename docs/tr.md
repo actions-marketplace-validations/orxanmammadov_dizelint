@@ -30,6 +30,7 @@ Ayar dosyasını ve GitHub iş akışını yazar. Bugünkü sorunlar bir kez kay
 - **Eksik metinler ve çoğul biçimleri**
 - **Koddaki hatalar**
 - **Kullanılmayan metinler:** `npx dizelint unused` hiçbir kodun göstermediği metinleri ve kodun onları hangi commit’te bıraktığını listeler. `--remove` onları bütün dillerden siler.
+- **Koda yazılmış metinler:** `npx dizelint hardcoded`, `<button>Save</button>` gibi hiçbir dile çevrilemeyen metinleri listeler. Metin dil dosyasında zaten varsa anahtarını da gösterir.
 
 Çevirinin güzel olup olmadığını değerlendirmez. Yanlış bir bulguyu `dizelint accept` ile bilinenlere ekleyebilirsin.
 

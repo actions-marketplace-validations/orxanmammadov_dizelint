@@ -11,7 +11,7 @@ import { baseline, identity } from '../lib/baseline.js';
 import { isStringCatalog } from '../lib/pairs.js';
 import { catalogPairs } from '../lib/xcstrings.js';
 import { decode, encode } from '../lib/encoding.js';
-import { readCode } from '../lib/code.js';
+import { hardcodedIssues, readCode, readHardcoded } from '../lib/code.js';
 import { describeUse } from '../lib/given.js';
 import { keeping, readSources } from '../lib/usage.js';
 import { question, readAnswer } from '../lib/meaning.js';
@@ -25,6 +25,7 @@ const help = [
   'dizelint                                         Find the translations here and show what is broken',
   'dizelint init [FOLDER ...]                       Set up a check for every pull request',
   'dizelint unused [--remove]                       List texts that no code uses, or remove them in every language',
+  'dizelint hardcoded                               List texts that are written in the code, so no language has them',
   'dizelint accept                                  Add all current findings to the known ones (baseline)',
   'dizelint [options] SOURCE TARGET [TARGET2 ...]    JSON, ARB, JS, TS, PHP, .strings, XML or YAML files',
   'dizelint [options] FILE.xcstrings                String catalog with all languages',
@@ -72,7 +73,7 @@ function describe(issue) {
   if (issue.code === 'type') return 'expected ' + issue.sourceType + ', found ' + issue.targetType;
   if (issue.code === 'icu') return issue.side + ' — ' + issue.detail;
   if (issue.code === 'outdated') return 'translated when the source said ' + JSON.stringify(issue.before);
-  if (issue.code === 'undefined' || issue.code === 'unfilled') return describeUse(issue);
+  if (issue.code === 'undefined' || issue.code === 'unfilled' || issue.code === 'hardcoded') return describeUse(issue);
   return { duplicate: 'key appears twice, the text on line ' + issue.firstLine + ' is lost', blank: 'empty translation', untranslated: 'same text as the source', missing: 'key absent from target', extra: 'key absent from source' }[issue.code];
 }
 
@@ -208,6 +209,30 @@ async function unused(pairs, values, config, read, encodings, own) {
   return 0;
 }
 
+// List the texts that are written in the code.
+function hardcoded(pairs, values, read, own) {
+  if (!['text', 'json'].includes(values.format)) throw new Error('"hardcoded" knows the formats text and json');
+  if (values.code?.includes('none')) throw new Error('"hardcoded" needs the code');
+  const missing = values.code?.find(path => !isFolder(path) && !isFile(path)), n = value => value.toLocaleString('en');
+  if (missing !== undefined) throw new Error('Cannot find ' + missing);
+  // A folder that is named is read, even if nothing in it is translated.
+  const { texts, left, files } = readHardcoded(values.code ?? ['.'], readSources(new Set(pairs.map(pair => pair.source)), read), { skip: [...pairs.flatMap(pair => [pair.source, pair.target]), ...own].filter(Boolean), every: !!values.code, ignored: ignoring(values.ignore) });
+  if (!files) throw new Error('"hardcoded" reads JavaScript, TypeScript, Vue, Svelte, Astro and Angular files, and found none here');
+  if (values.format === 'json') console.log(JSON.stringify(texts, null, 2));
+  else {
+    const count = new Set(texts.map(({ file }) => file)).size, known = texts.filter(({ keys }) => keys), fresh = texts.filter(({ keys }) => !keys);
+    const show = ({ file, line, text, place, keys }) => console.log('  ' + clean(file + ':' + line) + '  ' + (place ? clean(place) + ' ' : '') + JSON.stringify(clean(text.length > 70 ? text.slice(0, 69) + '…' : text)) + (keys ? '  → ' + clean(keys.slice(0, 2).join(' or ')) + (keys.length > 2 ? ' or ' + (keys.length - 2) + ' more' : '') : ''));
+    if (known.length) console.log('The language files have these already, under the key on the right:');
+    known.forEach(show);
+    if (fresh.length) console.log((known.length ? '\n' : '') + 'No language file has these:');
+    fresh.forEach(show);
+    console.log((texts.length ? '\n' : '') + 'DizeLint · ' + n(texts.length) + (texts.length === 1 ? ' text' : ' texts') + ' in ' + n(count) + (count === 1 ? ' file' : ' files') + (texts.length === 1 ? ' is' : ' are') + ' written in the code' + (known.length ? ', ' + n(known.length) + ' of them with a key already' : ''));
+    for (const [folder, own] of left) console.log('Left out: ' + clean(folder || 'the main package') + ', which translates nothing (' + n(own) + (own === 1 ? ' text' : ' texts') + ').' + (folder ? ' To read it, add --code ' + clean(folder) : ' To read it, add --code .'));
+    if (texts.length) console.log('\nA name can stay as it is. A comment with "dizelint-ignore" in the same line or the line before hides a text, and --ignore hides files.');
+  }
+  return values.strict && texts.length ? 1 : 0;
+}
+
 function run() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -220,7 +245,7 @@ function run() {
   if (values.help) { console.log(help); return 0; }
   if (values.version) { console.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version); return 0; }
   // A folder may have the name of a command.
-  const command = ['init', 'accept', 'unused'].includes(positionals[0]) && !existsSync(positionals[0]) ? positionals.shift() : undefined;
+  const command = ['init', 'accept', 'unused', 'hardcoded'].includes(positionals[0]) && !existsSync(positionals[0]) ? positionals.shift() : undefined;
   const plain = !command && !positionals.length && process.argv.length === 2;
   const encodings = new Map();
   const read = file => {
@@ -267,8 +292,10 @@ function run() {
   const previous = values.baseline === undefined || command ? new Set() : baseline(read(values.baseline));
   const reports = [], entries = [], problems = new Set(), seen = new Set();
   if (command === 'unused') return unused(pairs, values, config, read, encodings, [configFile, values.baseline]);
-  // Without --code only --prune looks at the code.
-  let folder = values.code ?? config.code;
+  if (command === 'hardcoded') return hardcoded(pairs, values, read, [configFile, values.baseline]);
+  // Without --code only --prune looks at the code, and "hardcoded" when --only names it.
+  const inCode = values.only !== undefined && selected.includes('hardcoded');
+  let folder = values.code ?? config.code ?? (inCode ? ['.'] : undefined);
   const none = folder?.length === 1 && folder[0] === 'none';
   const keep = keeping([...config.keep ?? [], ...values.keep ?? []]);
   let uses, fixed = 0, known = 0;
@@ -346,7 +373,8 @@ function run() {
   }
   for (const { issue, report } of old) report.issues.push(issue);
   if (old.length && values.strict) failed = true;
-  if (folder && uses) for (const { source, file, issues } of uses.codeIssues(readSources(sources, read), ignoring(values.ignore))) {
+  const origin = folder && uses ? readSources(sources, read) : [], ignored = ignoring(values.ignore);
+  if (folder && uses) for (const { source, file, issues } of [...uses.codeIssues(origin, ignored), ...inCode ? hardcodedIssues(folder, origin, { skip: [...catalogs, values.baseline, configFile].filter(Boolean), ignored }) : []]) {
     const found = issues.filter(i => selected.includes(i.code) && !previous.has(identity(source, file, i)));
     if (!found.length) continue;
     if (found.some(i => values.strict || i.severity === 'error')) failed = true;

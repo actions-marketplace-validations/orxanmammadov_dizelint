@@ -10,6 +10,8 @@ Use Node.js 20 or newer. `dizelint` without arguments looks for the texts below 
 dizelint
 dizelint init [FOLDER ...]
 dizelint accept
+dizelint unused [--remove]
+dizelint hardcoded
 
 dizelint [--syntax auto|simple|icu|laravel] [--only RULES] [--strict] [--locale TAG]
          [--format text|json|github|table|markdown] [--fix] [--prune] [--code FOLDER|FILE] [--keep PATTERN] [--outdated] [--since BRANCH|COMMIT] [--judge COMMAND] [--baseline REPORT.json]
@@ -42,6 +44,7 @@ With one folder per language, a file that a language lacks entirely is reported 
 
 | Rule | Checks |
 | --- | --- |
+| `hardcoded` | A text that is [written in the code](#find-texts-that-are-written-in-the-code), reported as a warning. Only when `--only` names it |
 | `duplicate` | A key written twice, so its first text is lost. A warning if both texts are equal |
 | `placeholder` | Lost, added or renamed variables and changed ICU selectors |
 | `icu` | Invalid ICU syntax on either side of a compared message |
@@ -115,6 +118,27 @@ The list has two parts. For texts that **the code used once**, the Git history s
 - `--strict` exits with 1 when there are unused texts, and `--format json` writes the list for other tools, with the commit as `lastUse`.
 
 When in doubt, a text counts as used: when the code builds its key, when its key is written anywhere in quotes, or when a framework or a library reads it. Files with records, such as units with a name and a plural, are data and left out. If the code uses less than 40% of the texts, DizeLint stops, because the rest of the code is probably somewhere else. In an `.xcstrings` file a text goes with all of its languages. Places that cannot be edited safely are named, so that you can do it by hand.
+
+## Find texts that are written in the code
+
+```text
+$ npx dizelint hardcoded
+The language files have these already, under the key on the right:
+  src/components/InviteUser.vue:7  "Invite User"  → users.invite_user
+
+No language file has these:
+  src/pages/Import.tsx:47  toast.error() "Failed to read the file."
+```
+
+People see these texts in one language, whatever they choose. The first list is quick to correct, because the text has a key and its translations already. Check that the key means the same in this place, as "Open" can be a button or a state.
+
+It reads the text between tags, attributes such as `title`, `alt`, `label`, `placeholder` and `aria-label`, and messages such as `alert('…')` and `toast.error('…')` in JavaScript, TypeScript, JSX, Vue, Svelte, Astro and Angular files. Other languages, such as PHP, Swift and Kotlin, are not read for this.
+
+- Names such as "GitHub", code, addresses, tests, samples and documentation are left out. So are packages in which nothing is translated. They are named at the end, and `--code FOLDER` reads them.
+- A comment with `dizelint-ignore` in the same line or the line before hides a text. `--ignore "src/admin"` hides files.
+- `--strict` exits with 1 when there are findings, and `--format json` writes the list for other tools.
+
+To keep new ones out of a project that has some, add `"hardcoded"` to `only` in the settings file and run `dizelint accept` once. From then on the check and the GitHub Action report only new texts, as warnings, or as errors with `"strict": true`.
 
 ## Compare languages
 
