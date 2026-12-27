@@ -48,6 +48,8 @@ jobs:
 
 Findings appear as annotations on the pull request and in the summary of the run. [All inputs](https://github.com/orxanmammadov/dizelint/blob/main/docs/github-actions.md)
 
+It also runs in [GitLab CI and as a pre-commit hook](https://github.com/orxanmammadov/dizelint/blob/main/docs/other-ci.md).
+
 ## What it checks
 
 | Check | Example |
@@ -97,6 +99,7 @@ DizeLint never runs the code of a project and sends no texts anywhere. It checks
 
 - [Command line and settings](https://github.com/orxanmammadov/dizelint/blob/main/docs/command-line.md)
 - [GitHub Actions](https://github.com/orxanmammadov/dizelint/blob/main/docs/github-actions.md)
+- [GitLab, pre-commit and other CI](https://github.com/orxanmammadov/dizelint/blob/main/docs/other-ci.md)
 - [Outdated translations](https://github.com/orxanmammadov/dizelint/blob/main/docs/outdated.md)
 - [The browser version](https://github.com/orxanmammadov/dizelint/blob/main/docs/page.md)
 - [Türkçe](https://github.com/orxanmammadov/dizelint/blob/main/docs/tr.md)

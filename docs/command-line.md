@@ -16,7 +16,7 @@ dizelint export [LANGUAGE ...] [--outdated]
 dizelint import FILE.xlsx ...
 
 dizelint [--syntax auto|simple|icu|laravel] [--only RULES] [--strict] [--locale TAG]
-         [--format text|json|github|table|markdown] [--fix] [--prune] [--code FOLDER|FILE] [--keep PATTERN] [--outdated] [--since BRANCH|COMMIT] [--judge COMMAND] [--baseline REPORT.json]
+         [--format text|json|github|gitlab|table|markdown] [--fix] [--prune] [--code FOLDER|FILE] [--keep PATTERN] [--outdated] [--since BRANCH|COMMIT] [--judge COMMAND] [--baseline REPORT.json]
          [--config FILE] SOURCE TARGET [MORE ...]
 
 dizelint [options] [--source-language TAG] [--ignore PATTERN] FOLDER [MORE_FOLDERS ...]

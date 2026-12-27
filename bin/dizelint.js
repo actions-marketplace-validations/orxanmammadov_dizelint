@@ -21,7 +21,8 @@ import { question, readAnswer } from '../lib/meaning.js';
 import { spawnSync } from 'node:child_process';
 import { lastUses } from '../lib/evidence.js';
 import { countTranslations, findUnused, mostUnused, removeFromSource, removeFromTarget } from '../lib/unused.js';
-import { codeFolders, findFolders, overview, setupReport, toBaseline, usesGitHub, workflow, WORKFLOW } from '../lib/start.js';
+import { codeFolders, findFolders, overview, setupReport, toBaseline, usesGitHub, usesGitLab, workflow, WORKFLOW } from '../lib/start.js';
+import { gitlabJob, toGitLab } from '../lib/gitlab.js';
 import { excerpts, findOutdated, groupOutdated } from '../lib/history.js';
 
 const help = [
@@ -42,7 +43,7 @@ const help = [
   '  --locale TAG                 Target language for plural keys (default from file name)',
   '  --only RULE[,RULE...]        Filter by ' + rules.join(', '),
   '  --baseline REPORT.json       Ignore findings in a previous JSON report',
-  '  --format text|json|github|table|markdown  Findings, or a table of languages (default text)',
+  '  --format text|json|github|gitlab|table|markdown  Findings, or a table of languages (default text)',
   '  --fix                        Correct renamed variables in translations',
   '  --prune                      Remove keys that neither the source nor the code has',
   '  --sure                       With "unused", only texts that were clearly left behind',
@@ -66,6 +67,8 @@ function escapeData(value) {
 function escapeFile(value) {
   return escapeData(value).replaceAll(':', '%3A').replaceAll(',', '%2C');
 }
+const version = () => JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+
 function describe(issue) {
   if (issue.absent) return 'translation file does not exist';
   if (issue.quoted) return issue.missing.join(', ') + " is switched off by a single ', write '' instead";
@@ -338,7 +341,7 @@ function run() {
     }
   });
   if (values.help) { console.log(help); return 0; }
-  if (values.version) { console.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version); return 0; }
+  if (values.version) { console.log(version()); return 0; }
   // A folder may have the name of a command.
   const command = ['init', 'accept', 'unused', 'hardcoded', 'export', 'import'].includes(positionals[0]) && !existsSync(positionals[0]) ? positionals.shift() : undefined;
   const plain = !command && !positionals.length && process.argv.length === 2;
@@ -381,7 +384,7 @@ function run() {
   values.baseline ??= config.baseline;
   if (!syntaxes.includes(values.syntax)) throw new Error('Unknown syntax ' + values.syntax);
   if (plain && found && configFile === undefined) values.format = 'overview';
-  if (!['text', 'overview', 'json', 'github', 'table', 'markdown'].includes(values.format)) throw new Error('Unknown format ' + values.format);
+  if (!['text', 'overview', 'json', 'github', 'gitlab', 'table', 'markdown'].includes(values.format)) throw new Error('Unknown format ' + values.format);
   const selected = values.only === undefined ? rules : values.only.split(',').map(code => code.trim());
   if (!selected.every(code => rules.includes(code))) throw new Error('Choose from ' + rules.join(', '));
   const history = values.outdated ?? config.outdated ?? (values.only !== undefined && selected.includes('outdated'));
@@ -493,6 +496,7 @@ function run() {
     failed = all.some(({ issue }) => issue.severity === 'error' && !['missing', 'blank'].includes(issue.code));
   }
   else if (values.format === 'json') console.log(JSON.stringify(reports, null, 2));
+  else if (values.format === 'gitlab') console.log(JSON.stringify(toGitLab(reports, issue => clean(describe(issue)), values.strict), null, 2));
   else if (values.format === 'table') console.log(toTable(summarize(entries)));
   else if (values.format === 'markdown') console.log(toMarkdown(summarize(entries)));
   else for (const report of reports) {
@@ -551,7 +555,7 @@ function run() {
         writeFileSync(WORKFLOW, workflow);
         written.push(WORKFLOW);
       }
-      console.log(setupReport({ folders: settings.folders, code: settings.code, known: total, written, github }).split('\n').map(clean).join('\n'));
+      console.log(setupReport({ folders: settings.folders, code: settings.code, known: total, written, github, job: usesGitLab() && gitlabJob(version()) }).split('\n').map(clean).join('\n'));
     }
     for (const problem of problems) console.error('DizeLint — ' + clean(problem));
     if (problems.size) console.error('DizeLint — correct these files, or add them to "ignore" in the settings. The check fails until then');

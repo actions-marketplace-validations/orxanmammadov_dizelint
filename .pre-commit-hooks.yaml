@@ -1,0 +1,7 @@
+- id: dizelint
+  name: DizeLint
+  description: Check translation files for broken variables, messages and plural forms
+  entry: dizelint
+  language: node
+  pass_filenames: false
+  files: \.(json|jsonc|arb|[cm]?[jt]s|php|ya?ml|strings|stringsdict|xcstrings|xml|po|xlf|xliff|properties|resx)$

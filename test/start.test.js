@@ -75,7 +75,7 @@ test('init never overwrites, and knows other hosts and subfolders', t => {
   assert.match(p.below('src', 'init').stderr, /main folder of the repository/);
   assert.match(p.cli('init').stdout, /was there before and stays/);
   assert.equal(p.read('.github/workflows/translations.yml'), mine);
-  const other = project(t, { ...app, '.git/config': '\turl = https://gitlab.com/a/b.git\n' });
+  const other = project(t, { ...app, '.git/config': '\turl = https://bitbucket.org/a/b.git\n' });
   assert.match(other.cli('init').stdout, /not on GitHub/);
   assert.equal(other.has('.github'), false);
   const old = project(t, { ...app, 'dizelint.baseline.json': '[]' });
