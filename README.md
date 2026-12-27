@@ -1,8 +1,10 @@
 # DizeLint
 
+[![npm](https://img.shields.io/npm/v/dizelint)](https://www.npmjs.com/package/dizelint) [![Checks](https://github.com/orxanmammadov/dizelint/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/orxanmammadov/dizelint/actions) [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 **Finds the translations that are broken in your app, before your users do.** No account, no upload, no configuration.
 
-[**Try it in your browser**](https://orxanmammadov.github.io/dizelint/) · [Türkçe](README.tr.md)
+[**Try it in your browser**](https://orxanmammadov.github.io/dizelint/) · [npm](https://www.npmjs.com/package/dizelint) · [GitHub Marketplace](https://github.com/marketplace/actions/dizelint-locale-review) · [Türkçe](README.tr.md)
 
 [![The start page of DizeLint with the three kinds of problems it finds](preview.png)](https://orxanmammadov.github.io/dizelint/)
 

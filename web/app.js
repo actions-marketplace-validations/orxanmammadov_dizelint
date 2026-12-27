@@ -524,7 +524,7 @@ function resetFilters() {
 
 // What the page finds, shown with texts instead of words about texts.
 function renderStart() {
-  for (const id of ['startTitle', 'startText', 'addressLabel', 'go', 'ownText', 'folder', 'two', 'showsTitle', 'example']) $(id).textContent = t(id);
+  for (const id of ['startTitle', 'startText', 'addressLabel', 'go', 'ownText', 'folder', 'two', 'showsTitle', 'example', 'useTitle']) $(id).textContent = t(id);
   html('tries', '<span>' + t('tryOne') + '</span>' + examples.map(name => '<button type="button" class="link" data-name="' + name + '">' + name + '</button>').join(''));
   for (const example of $('tries').querySelectorAll('button')) example.onclick = () => openAddress(example.dataset.name);
   const texts = {
@@ -533,7 +533,13 @@ function renderStart() {
     gone: ['Download receipt', '<em>' + t('nothingThere') + '</em>']
   };
   html('shows', Object.entries(texts).map(([kind, [from, to]]) => '<article><h3>' + t('show_' + kind) + '</h3><dl><dt>' + t('english') + '</dt><dd>' + from + '</dd><dt>' + t('turkish') + '</dt><dd>' + to + '</dd></dl><p>' + t('show_' + kind + '_text') + '</p></article>').join(''));
-  html('facts', ['formats', 'local', 'ci'].map(key => '<div><h3>' + t('fact_' + key) + '</h3><p>' + t('fact_' + key + '_text') + '</p></div>').join(''));
+  html('facts', ['formats', 'local', 'free'].map(key => '<div><h3>' + t('fact_' + key) + '</h3><p>' + t('fact_' + key + '_text') + '</p></div>').join(''));
+  const ways = { cli: ['npx dizelint', 'https://www.npmjs.com/package/dizelint'], action: ['npx dizelint init', 'https://github.com/marketplace/actions/dizelint-locale-review'] };
+  html('use', Object.entries(ways).map(([kind, [command, address]]) => '<article><h3>' + t('use_' + kind) + '</h3><p>' + t('use_' + kind + '_text') + '</p><div class="command"><code>' + command + '</code><button class="border" data-command="' + command + '">' + t('copyCommand') + '</button></div><a target="_blank" rel="noopener noreferrer" href="' + address + '">' + t('use_' + kind + '_link') + '</a></article>').join(''));
+  for (const button of $('use').querySelectorAll('button')) button.onclick = async () => {
+    try { await navigator.clipboard.writeText(button.dataset.command); toast(t('copied')); }
+    catch { getSelection().selectAllChildren(button.previousElementSibling); }
+  };
   $('resume').hidden = sample && !dirty();
   $('resume').textContent = t('resume');
 }
