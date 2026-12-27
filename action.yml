@@ -22,6 +22,9 @@ inputs:
   copied:
     description: Warn when an ICU branch still contains source wording
     default: 'true'
+  outdated:
+    description: Warn about source texts that changed after they were translated. In a pull request only its own changes count. Needs fetch-depth 0 in actions/checkout
+    default: ''
   summary:
     description: Add a table of languages to the summary of the workflow run
     default: 'true'

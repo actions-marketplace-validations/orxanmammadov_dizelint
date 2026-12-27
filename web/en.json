@@ -125,5 +125,15 @@
   "dropFailed": "The browser could not read the dropped folder. Use Open folder instead.",
   "untranslated": "Untranslated text",
   "copies": "untranslated",
-  "sameText": "This text is the same as the source. Leave it if that is intended."
+  "sameText": "This text is the same as the source. Leave it if that is intended.",
+  "outdated": "Outdated translation",
+  "pastAbout": "Did the source text change while its translation stayed as it was?",
+  "readPast": "Find outdated translations",
+  "pastFound": "outdated translations",
+  "pastNone": "No outdated translations found.",
+  "pastFrom": "Oldest version of the source that was read:",
+  "pastShow": "Show them",
+  "sourceThen": "Source when translated",
+  "sourceNow": "Source now",
+  "outdatedHint": "The source changed and the translation stayed the same. Leave it if the meaning still fits."
 }

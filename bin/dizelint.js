@@ -13,6 +13,7 @@ import { catalogPairs } from '../lib/xcstrings.js';
 import { decode, encode } from '../lib/encoding.js';
 import { readCode } from '../lib/code.js';
 import { keeping, readSources } from '../lib/usage.js';
+import { excerpts, findOutdated, groupOutdated } from '../lib/history.js';
 
 const help = [
   'dizelint [options] SOURCE TARGET [TARGET2 ...]    JSON, ARB, JS, TS, PHP, .strings, XML or YAML files',
@@ -31,6 +32,8 @@ const help = [
   '  --code FOLDER|FILE           Report keys that this code uses and the source lacks, repeatable',
   '                               (--prune reads the current folder without it, "none" reads nothing)',
   '  --keep PATTERN               Never remove these keys, as in "errors.*", repeatable',
+  '  --outdated                   Find translations of source texts that changed later (reads the Git history)',
+  '  --since BRANCH|COMMIT        With --outdated, only source texts that changed after it',
   '  --strict                     Fail on warnings too',
   '  -h, --help                   Show help',
   'Exit 0 = clean or warnings only, 1 = findings, 2 = input/usage error.'
@@ -54,6 +57,7 @@ function describe(issue) {
   if (issue.code === 'plural') return 'this language also needs the "' + issue.category + '" form';
   if (issue.code === 'type') return 'expected ' + issue.sourceType + ', found ' + issue.targetType;
   if (issue.code === 'icu') return issue.side + ' — ' + issue.detail;
+  if (issue.code === 'outdated') return 'translated when the source said ' + JSON.stringify(issue.before);
   return { undefined: 'the code asks for this key, but the source does not have it', duplicate: 'key appears twice, the text on line ' + issue.firstLine + ' is lost', blank: 'empty translation', untranslated: 'same text as the source', missing: 'key absent from target', extra: 'key absent from source' }[issue.code];
 }
 
@@ -94,7 +98,7 @@ function run() {
     options: {
       syntax: { type: 'string' }, format: { type: 'string', default: 'text' },
       strict: { type: 'boolean' }, only: { type: 'string' }, baseline: { type: 'string' }, locale: { type: 'string' },
-      'source-language': { type: 'string' }, ignore: { type: 'string', multiple: true }, config: { type: 'string' }, prune: { type: 'boolean' }, code: { type: 'string', multiple: true }, keep: { type: 'string', multiple: true }, fix: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
+      'source-language': { type: 'string' }, ignore: { type: 'string', multiple: true }, config: { type: 'string' }, prune: { type: 'boolean' }, outdated: { type: 'boolean' }, since: { type: 'string' }, code: { type: 'string', multiple: true }, keep: { type: 'string', multiple: true }, fix: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
     }
   });
   if (values.help) { console.log(help); return 0; }
@@ -123,6 +127,8 @@ function run() {
   if (!['text', 'json', 'github', 'table', 'markdown'].includes(values.format)) throw new Error('Unknown format ' + values.format);
   const selected = values.only === undefined ? rules : values.only.split(',').map(code => code.trim());
   if (!selected.every(code => rules.includes(code))) throw new Error('Choose from ' + rules.join(', '));
+  const history = values.outdated ?? config.outdated ?? (values.only !== undefined && selected.includes('outdated'));
+  if (values.since !== undefined && !history) throw new Error('--since needs --outdated');
   if (values.locale !== undefined && localeOf(values.locale) === undefined) throw new Error('Unknown locale ' + values.locale);
   const pairs = findPairs(paths, values, read);
   const previous = values.baseline === undefined ? new Set() : baseline(read(values.baseline));
@@ -142,6 +148,7 @@ function run() {
     if (!uses.size) throw new Error('No code found in ' + (folder ?? ['this folder']).join(', ') + '. Name its folder with --code, or use --code none');
   }
   let failed = false, base, loaded;
+  const past = new Map();
   for (const { source, target, locale, sourceLocale, absent } of pairs) {
     // One unreadable file must not hide the findings in the others.
     try {
@@ -179,11 +186,23 @@ function run() {
       // A key repeated in the source is one finding, not one per language.
       const issues = wanted(absent ? [absentFile] : result.issues).filter(i => !repeats(seen, source, i));
       if (issues.some(i => values.strict || i.severity === 'error')) failed = true;
-      reports.push({ source, target, ...(source === target && { locale }), checked: result.checked, issues });
+      const report = { source, target, ...(source === target && { locale }), checked: result.checked, issues };
+      reports.push(report);
+      if (!absent) past.set(source, [...past.get(source) ?? [], { target, options, report, label: locale ?? localeOf(target) ?? target }]);
     } catch (e) {
       // An unreadable translation still counts as work to do.
       entries.push({ label: locale ?? localeOf(target) ?? target, checked: loaded === source ? countMessages(base, formatOf(source)) : 0 });
       problems.add(e instanceof CatalogError ? (e.side === 'source' ? source : target) + ':' + e.line + ' ' + e.detail : e.message);
+    }
+  }
+  const old = [];
+  if (history && selected.includes('outdated')) for (const [source, targets] of past) {
+    const found = findOutdated(source, targets, { read, decode: (data, format) => decode(data, format).text, since: values.since });
+    for (const { target, options, report, label } of targets) {
+      const issues = (found.get(options) ?? []).filter(i => !previous.has(identity(source, target, i, report.locale)));
+      if (issues.length && values.strict) failed = true;
+      report.issues.push(...issues);
+      old.push(...issues.map(issue => ({ source, label, issue })));
     }
   }
   if (folder && uses) for (const { source, file, issues } of uses.undefinedKeys(readSources(sources, read), ignoring(values.ignore))) {
@@ -196,10 +215,11 @@ function run() {
   else if (values.format === 'table') console.log(toTable(summarize(entries)));
   else if (values.format === 'markdown') console.log(toMarkdown(summarize(entries)));
   else for (const report of reports) {
-    const { source } = report;
-    if (folders && !report.issues.length) continue;
-    console.log('DizeLint · ' + clean(report.target) + (report.locale ? ' (' + clean(report.locale) + ')' : '') + ' · ' + report.checked + ' checked · ' + report.issues.length + ' findings');
-    for (const issue of report.issues) {
+    // One changed source text is one entry below, not one per language.
+    const { source } = report, issues = report.issues.filter(i => i.code !== 'outdated');
+    if (folders && !issues.length) continue;
+    console.log('DizeLint · ' + clean(report.target) + (report.locale ? ' (' + clean(report.locale) + ')' : '') + ' · ' + report.checked + ' checked · ' + issues.length + ' findings');
+    for (const issue of issues) {
       // GitHub cannot annotate a file that does not exist.
       const file = issue.side === 'source' || (issue.absent && values.format === 'github') ? source : report.target;
       const line = issue.side === 'source' ? issue.sourceLine : issue.line;
@@ -210,6 +230,15 @@ function run() {
       } else {
         console.log('  ' + clean(file) + ':' + line + '  ' + issue.severity + '  ' + clean(description));
       }
+    }
+  }
+  if (old.length && ['text', 'github'].includes(values.format)) {
+    const groups = groupOutdated(old);
+    console.log('DizeLint · outdated · ' + groups.length + ' source texts changed after they were translated');
+    for (const { source, sourceLine, pointer, before, after, since, languages } of groups) {
+      const [was, now] = excerpts(before, after), list = languages.length + (languages.length === 1 ? ' language: ' : ' languages: ') + languages.join(', ');
+      if (values.format === 'github') console.log('::' + (values.strict ? 'error' : 'warning') + ' file=' + escapeFile(source) + ',line=' + sourceLine + ',title=DizeLint::' + escapeData('outdated ' + pointer + ' — still translated as ' + JSON.stringify(was) + ' in ' + list));
+      else console.log('  ' + clean(source) + ':' + sourceLine + '  ' + clean(pointer) + '  ' + (since ?? 'not committed') + '\n    was  ' + clean(was) + '\n    now  ' + clean(now) + '\n    ' + clean(list));
     }
   }
   if (folders && ['text', 'github'].includes(values.format)) {

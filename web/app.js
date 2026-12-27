@@ -2,7 +2,8 @@ import { check, countMessages, emptyCatalog, formatOf, holdsCatalog, localeOf, r
 import { applySuggestion, ManualEdit, pluralOutline, removeExtra, write } from '../lib/write.js';
 import { simpleTokens } from '../lib/tokens.js';
 import { absentFile, isCatalogPath, isStringCatalog, languagesIn, pairCatalogs, progress } from '../lib/pairs.js';
-import { describeProblems, GitHubError, linkTo, openRepository, parseRepository } from '../lib/github.js';
+import { changedTexts, outdated, wordDiff } from '../lib/outdated.js';
+import { changesOf, describeProblems, fileAt, GitHubError, linkTo, openRepository, parseRepository } from '../lib/github.js';
 import { catalogPairs } from '../lib/xcstrings.js';
 import { decode, encode } from '../lib/encoding.js';
 import { fixAll } from '../lib/fix.js';
@@ -99,6 +100,7 @@ function download(name, content) {
 function analyse(pair) {
   try {
     pair.result = check(pair.source.text, pair.target.text, optionsFor(pair));
+    if (pair.past) pair.result.issues.push(...stillOutdated(pair));
     pair.error = null;
   } catch (error) {
     // An unreadable translation still counts as work to do.
@@ -106,6 +108,15 @@ function analyse(pair) {
     pair.result = { checked, issues: [] };
     pair.error = error;
   }
+}
+
+// Texts that were edited since the history was read are up to date.
+function stillOutdated(pair) {
+  const [source, target] = readPair(pair.source.text, pair.target.text, optionsFor(pair));
+  return pair.past.found.flatMap(({ path, node, current, before, since }) => {
+    const own = nodeIn(target, path);
+    return own?.value === node.value ? [outdated(path, own, { ...current, line: nodeIn(source, path)?.line ?? current.line }, before, since)] : [];
+  });
 }
 
 // Line numbers move for every language in the same file.
@@ -360,6 +371,7 @@ function renderLanguages() {
     (pair.error ? t('unreadable') : pair.target.absent ? t('newFile') : pair.result.issues.length) + '</option>').join(''));
   $('tell').hidden = !repository;
   html('tell', t('tell'));
+  renderPast();
   renderCode();
   $('fileSelect').value = pairs.indexOf(files);
   $('sourceLanguage').hidden = !folder;
@@ -610,6 +622,61 @@ async function scanCode() {
   } catch (error) { toast(error instanceof GitHubError ? explain(error) : error.message); }
 }
 
+// Compare the source with its earlier versions to find translations that nobody updated.
+async function readPast() {
+  const pair = files, own = folder, { repository } = own, options = optionsFor(pair);
+  try {
+    toast(t('checking') + '…');
+    // All languages share the versions of their source.
+    own.versions ??= new Map();
+    if (!own.versions.has(pair.source.name)) {
+      const list = await changesOf(repository, pair.source.name), versions = [];
+      const file = blank(pair.source.name);
+      await prepare(list.map((change, i) => async () => {
+        const data = await fileAt(repository, change.id, pair.source.name);
+        let tree = null;
+        try { if (data) tree = readPair(decode(data, options.format).text, file, { ...options, locale: undefined })[0]; } catch { /* unreadable at that time */ }
+        versions[i] = { ...change, tree };
+      }), repository);
+      own.versions.set(pair.source.name, versions);
+    }
+    const versions = own.versions.get(pair.source.name);
+    const [source] = readPair(pair.source.saved, blank(pair.source.name), options), [, target] = readPair(pair.source.saved, pair.target.saved, options);
+    // Versions that cannot be read are skipped, their neighbours decide.
+    const readable = versions.filter(version => version.tree);
+    const found = changedTexts(source, target, readable.map(version => version.tree)), then = new Map();
+    await prepare([...new Set(found.map(item => readable[item.at].id))].map(id => async () => {
+      const data = await fileAt(repository, id, pair.target.name);
+      try { if (data) then.set(id, readPair(pair.source.saved, decode(data, options.format).text, options)[1]); } catch { /* unreadable at that time */ }
+    }), repository);
+    if (folder !== own) return;
+    pair.past = { first: versions.at(-1)?.date, found: found.flatMap(item => {
+      const { id, date } = readable[item.at], old = then.get(id);
+      return old && nodeIn(old, item.path)?.value === item.node.value ? [{ ...item, since: date }] : [];
+    }) };
+    analyse(pair);
+    if (files === pair && pair.past.found.length) $('filter').value = 'all';
+    render();
+    if (files === pair && pair.result.issues.some(issue => issue.code === 'outdated')) { $('filter').value = 'outdated'; refresh(); }
+    toast('');
+  } catch (error) { toast(error instanceof GitHubError ? explain(error) : error.message); }
+}
+
+function renderPast() {
+  const possible = !!folder?.repository && !files.target.absent && !files.error;
+  $('past').hidden = !possible;
+  if (!possible) return;
+  if (!files.past) {
+    html('past', '<p>' + t('pastAbout') + '</p><button class="border" id="readPast">' + t('readPast') + '</button>');
+    $('readPast').onclick = async () => { $('readPast').disabled = true; await readPast(); if ($('readPast')) $('readPast').disabled = false; };
+    return;
+  }
+  const count = files.result.issues.filter(issue => issue.code === 'outdated').length;
+  html('past', '<p><strong>' + (count ? count + ' ' + t('pastFound') : t('pastNone')) + '</strong><br>' + t('pastFrom') + ' ' + esc(files.past.first ?? '') + '</p>' +
+    (count ? '<button class="border" id="showPast">' + t('pastShow') + '</button>' : ''));
+  if (count) $('showPast').onclick = () => { $('search').value = ''; $('filter').value = 'outdated'; refresh(); };
+}
+
 function renderCode() {
   $('code').hidden = !folder;
   if (!folder) return;
@@ -693,6 +760,12 @@ function detail() {
       '<span>' + esc(files[side].name) + (line ? ' · ' + t('line') + ' ' + line : '') + '</span></div>' +
       '<div class="phrase" dir="auto">' + highlight(display(from(side, issue)), side === 'source' ? issue.missing : issue.unexpected, side) + '</div></div>';
   }
+  // Show what the source said when this was translated, and what it says now.
+  function change() {
+    const [before, after] = wordDiff(issue.before, issue.after).map((parts, i) => parts.map(({ text, changed }) => changed && text.trim() ? '<mark class="word ' + (i ? 'source' : 'target') + '">' + esc(text) + '</mark>' : esc(text)).join(''));
+    const block = (label, place, text) => '<div class="sentence"><div class="label">' + label + '<span>' + place + '</span></div><div class="phrase" dir="auto">' + text + '</div></div>';
+    return block(t('sourceThen'), '', before) + block(t('sourceNow'), esc(files.source.name) + ' · ' + esc(issue.since), after);
+  }
   const suggestion = issue.suggestion !== undefined;
   const side = issue.side ?? 'target';
   const removable = !isStringCatalog(files.target.name);
@@ -702,6 +775,7 @@ function detail() {
     if (issue.missing.length) message += t('expected') + ' <code>' + esc(issue.missing.join(', ')) + '</code> ';
     if (issue.unexpected.length) message += t('found') + ' <code>' + esc(issue.unexpected.join(', ')) + '</code>';
   } else if (issue.code === 'duplicate') message = t('repeated') + ' ' + t('line') + ' ' + issue.firstLine;
+  else if (issue.code === 'outdated') message = t('outdatedHint');
   else if (issue.code === 'untranslated') message = t('sameText');
   else if (issue.code === 'extra' && folder?.code) {
     const place = usePlace(issue.path, nodeIn(data.target, issue.path));
@@ -711,7 +785,7 @@ function detail() {
   html('detail', '<div class="row detail-head"><h3 class="' + issue.code + '">' + t(issue.code) + '</h3>' +
     '<div class="spacer"></div><span class="pager">' + (index + 1) + ' / ' + filtered.length + '</span>' +
     '<button class="square" id="prev"></button><button class="square" id="next"></button></div>' +
-    '<h2 class="key">' + esc(name(issue)) + '</h2>' + sentence('source') + sentence('target') +
+    '<h2 class="key">' + esc(name(issue)) + '</h2>' + (issue.code === 'outdated' ? change() : sentence('source')) + sentence('target') +
     '<div id="action">' + (message ? '<div class="hint">' + message + '</div>' : '') + '</div>');
   if (folder?.repository && !files.target.absent) {
     const file = files[side], line = side === 'source' ? issue.sourceLine : issue.line;

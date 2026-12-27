@@ -2,11 +2,49 @@
 
 [**Try DizeLint in your browser**](https://orxanmammadov.github.io/dizelint/) · [Download for offline use](https://github.com/orxanmammadov/dizelint/raw/refs/heads/main/index.html) · [Türkçe](README.tr.md) · [Contributing](CONTRIBUTING.md)
 
-Find broken variables and missing keys in translated JSON, JavaScript, TypeScript, Flutter ARB, Android XML, Apple .strings, .stringsdict and .xcstrings, PHP and YAML files before a release. Review suggested edits in your browser, or check a set of catalogs in CI. Both use the same JavaScript engine.
+Find outdated translations, broken variables and missing keys in JSON, JavaScript, TypeScript, Flutter ARB, Android XML, Apple .strings, .stringsdict and .xcstrings, PHP and YAML files before a release. Review suggested edits in your browser, or check a set of catalogs in CI. Both use the same JavaScript engine.
 
 For example, translating `{{city}}` as `{{şehir}}` breaks the connection to the application. Moving a percent sign from `{percent}%` to `%{percent}` is fine. DizeLint flags the first change and accepts the second.
 
 [![DizeLint showing the progress of two languages and proposing a variable correction](preview.png)](https://orxanmammadov.github.io/dizelint/)
+
+## Find outdated translations
+
+Someone rewords an English text, and every other language keeps the old meaning. No key is missing, so nothing warns you. DizeLint finds these texts in the Git history. It needs no account, no lock file and no setup, and it also finds changes from before you started to use it.
+
+```text
+$ dizelint src/lang --only outdated
+DizeLint · outdated · 27 source texts changed after they were translated
+  src/lang/en.json:717  /clearAllEventsMsg  2026-04-20
+    was  Are you sure want to delete all events?
+    now  Are you sure you want to delete all events for all monitors? This permanently removes associated mes…
+    11 languages: bar, bn, da-DK, de-CH, de-DE, fa, hu, id-ID, ko-KR, vls, zh-TW
+```
+
+This is real output for [Uptime Kuma](https://github.com/louislam/uptime-kuma) from December 2026. In the browser, [open a GitHub project](#check-a-github-project), select a language and choose **Find outdated translations** to see both versions of the text with their differences.
+
+For each translation, DizeLint looks up when its line last changed, reads what the source said at that time and compares it with today. Changes to punctuation, case, variables, tags, articles or a single letter are left out. It cannot judge the meaning, so findings are warnings and some translations will still fit.
+
+- `--outdated` adds the check to the other rules, `--only outdated` runs it alone. It works for every file type except `.stringsdict` sentences.
+- `--since main` limits it to source texts that changed after that branch or commit.
+- To accept what still fits, save a report with `--format json` and pass it as [`--baseline`](#introduce-checks-to-a-project-with-existing-issues). A text returns when its source changes again.
+- A correction of the variables or a new line order can hide an older change. Renamed files are followed, renamed keys are not.
+- The page reads the latest 100 changes of the source file and shows how far back they go.
+
+In a pull request, the action names the languages that still have the old text. It only looks at source texts that the pull request changes. It needs the whole history:
+
+```yaml
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: orxanmammadov/dizelint@v0.20.0
+        with:
+          directory: locales
+          outdated: 'true'
+```
+
+`"outdated": true` in the settings file does the same for every run.
 
 ## Check a GitHub project
 
@@ -14,7 +52,7 @@ Open the page, choose **GitHub project** and enter an address such as `github.co
 
 **Show on GitHub** opens the line of a finding. **Report for the project** writes the broken translations as Markdown with a link to each line, for you to review and send. Ask someone who speaks the language, and read the contribution guide first. Many projects translate on Weblate or Crowdin and want corrections there.
 
-This works for public projects only and is the only part of the page that uses the network. It asks GitHub for file names and texts of the project. Your own files are not sent. GitHub allows 60 requests per hour without signing in, and opening a project takes two or more. Add `#owner/name` to the address of the page to open a project directly.
+This works for public projects only and is the only part of the page that uses the network. It asks GitHub for file names, texts and earlier versions of the project. Your own files are not sent. GitHub allows 60 requests per hour without signing in, and opening a project takes two or more. Add `#owner/name` to the address of the page to open a project directly.
 
 For example, [open the translations of NewPipe](https://orxanmammadov.github.io/dizelint/#TeamNewPipe/NewPipe).
 
@@ -50,7 +88,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: orxanmammadov/dizelint@v0.19.0
+      - uses: orxanmammadov/dizelint@v0.20.0
         with:
           source: locales/en.json
           targets: |
@@ -96,7 +134,7 @@ The first comparison passes. The second finds two variable problems and returns 
 
 ```text
 dizelint [--syntax auto|simple|icu|laravel] [--only RULES] [--strict] [--locale TAG]
-         [--format text|json|github|table|markdown] [--fix] [--prune] [--code FOLDER|FILE] [--keep PATTERN] [--baseline REPORT.json]
+         [--format text|json|github|table|markdown] [--fix] [--prune] [--code FOLDER|FILE] [--keep PATTERN] [--outdated] [--since BRANCH|COMMIT] [--baseline REPORT.json]
          [--config FILE] SOURCE TARGET [MORE ...]
 
 dizelint [options] [--source-language TAG] [--ignore PATTERN] FOLDER [MORE_FOLDERS ...]
@@ -124,6 +162,7 @@ With one folder per language, a file that a language lacks entirely is reported 
 | `tag` | Lost, added or unclosed markup such as `<b>` or `<0>`, reported as warnings |
 | `plural` | A plural form the target language needs, such as Polish `_many`, reported as warnings |
 | `untranslated` | Text that still equals the source, reported as a warning |
+| `outdated` | Translations of a source text that changed later, reported as warnings. Only with `--outdated` |
 
 Use `--only placeholder,icu` for incomplete locales. An unreadable catalog does not stop the others from being checked, and the exit code is still 2. Exit codes are **0** for a pass, **1** for findings that fail the check and **2** for bad arguments, unreadable files or invalid input. Warnings fail only with `--strict`. GitHub annotations point at the target key or the nearest existing parent for a missing key. Source ICU errors point at the source.
 

@@ -4,6 +4,16 @@
 
 DizeLint, bir uygulamanın kaynak dil dosyasını (JSON, JavaScript, TypeScript, ARB, Android XML, Apple .strings ve .xcstrings, PHP veya YAML) çevirileriyle karşılaştırır. Örneğin `{{city}}` değişkeni yanlışlıkla `{{şehir}}` olarak çevrildiyse bunu gösterir. Yüzde işaretinin Türkçede sayının önüne alınmasını hata saymaz.
 
+## Eskimiş çevirileri bul
+
+İngilizce metin değişir, öbür dillerde eski anlam kalır. Eksik anahtar olmadığı için hiçbir şey uyarmaz. DizeLint bunu Git geçmişinden bulur. Hesap, ek dosya veya kurulum istemez.
+
+```sh
+dizelint locales --only outdated
+```
+
+Tarayıcıda bir GitHub projesi aç, dili seç ve **Eskimiş çevirileri bul** düğmesine bas. Pull request'lerde Action'a `outdated: 'true'`, `actions/checkout` adımına `fetch-depth: 0` ekle. Araç anlamı değerlendiremez, bu yüzden sonuçlar uyarıdır.
+
 ## GitHub projesi denetleme
 
 Sayfada **GitHub projesi** düğmesine bas ve `github.com/sahip/ad` gibi bir adres gir. Projenin bütün dilleri, tamamlanma yüzdeleri ve bozuk metinleri görünür. İndirme veya kurulum gerekmez. **GitHub’da göster** hatalı satırı açar. **Projeye rapor**, bozuk çevirileri satır bağlantılarıyla İngilizce bir metin olarak hazırlar. Göndermeden önce metni kontrol et ve projenin katkı rehberini oku.

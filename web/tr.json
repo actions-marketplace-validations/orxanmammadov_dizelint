@@ -125,5 +125,15 @@
   "dropFailed": "Tarayıcı bırakılan klasörü okuyamadı. Bunun yerine Klasör aç düğmesini kullan.",
   "untranslated": "Çevrilmemiş metin",
   "copies": "çevrilmemiş",
-  "sameText": "Bu metin kaynakla aynı. Bilerek böyle bırakıldıysa değiştirme."
+  "sameText": "Bu metin kaynakla aynı. Bilerek böyle bırakıldıysa değiştirme.",
+  "outdated": "Eskimiş çeviri",
+  "pastAbout": "Kaynak metin sonradan değişti, ama çevirisi eski mi kaldı?",
+  "readPast": "Eskimiş çevirileri bul",
+  "pastFound": "eskimiş çeviri",
+  "pastNone": "Eskimiş çeviri bulunmadı.",
+  "pastFrom": "Kaynağın okunan en eski sürümü:",
+  "pastShow": "Eskimişleri göster",
+  "sourceThen": "Çevrildiğinde kaynak",
+  "sourceNow": "Kaynak şimdi",
+  "outdatedHint": "Kaynak değişti, çeviri aynı kaldı. Anlam hâlâ uyuyorsa olduğu gibi bırak."
 }

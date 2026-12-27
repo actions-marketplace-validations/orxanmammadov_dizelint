@@ -10,6 +10,7 @@ import { catalogPairs } from './lib/xcstrings.js';
 import { decode } from './lib/encoding.js';
 import { readCode } from './lib/code.js';
 import { keeping, readSources } from './lib/usage.js';
+import { excerpts, findOutdated, groupOutdated } from './lib/history.js';
 
 // Compare literal slots inside like-for-like ICU cases. Restrict matches to
 // phrases or the words immediately surrounding #. Names and units can match
@@ -138,7 +139,8 @@ export function run(args, env) {
     pairs = targets.map(target => ({ source, target }));
   }
   const problems = new Set();
-  const entries = [], seen = new Set();
+  const entries = [], seen = new Set(), past = new Map();
+  const history = action ? flag(input('OUTDATED'), config.outdated ?? false) : config.outdated;
   let errors = 0;
   for (const { source, target, locale, sourceLocale, absent } of pairs) {
     let findings, result;
@@ -150,6 +152,7 @@ export function run(args, env) {
         : review(readCatalog(root, source), readCatalog(root, target), { ...options, format, onResult: r => { result = r; }, sourceLocale: localeOf(sourceLocale ?? source), locale: localeOf(locale ?? target) });
       if (absent) result = check(readCatalog(root, source), emptyCatalog[format], { format });
       entries.push({ label, result });
+      if (history && !absent) past.set(source, [...past.get(source) ?? [], { target, label, locale, options: { format, sourceLocale: localeOf(sourceLocale ?? source), locale: localeOf(locale ?? target) } }]);
     } catch (error) {
       let checked = 0;
       try { checked = countMessages(readCatalog(root, source), formatOf(source)); } catch { /* reported below */ }
@@ -178,6 +181,18 @@ export function run(args, env) {
         console.log('::' + severity + ' file=' + filename + at + ',title=DizeLint::' + message);
       } else console.log('  ' + severity + ' ' + message);
     }
+  }
+  // Source texts that changed after they were translated. A pull request answers only for its own changes.
+  const old = [], base = action && env.GITHUB_BASE_REF;
+  if (!config.only || config.only.includes('outdated')) for (const [source, targets] of past) {
+    const found = findOutdated(source, targets, { root, read: path => readCatalog(root, path), decode: (data, format) => decode(data, format).text.replace(/^\uFEFF/, ''), since: base ? 'refs/remotes/origin/' + base : undefined });
+    for (const { target, label, locale, options } of targets)
+      old.push(...(found.get(options) ?? []).filter(issue => !accepted.has(identity(source, target, issue, locale))).map(issue => ({ source, label, issue })));
+  }
+  for (const { source, sourceLine, pointer, before, languages } of groupOutdated(old)) {
+    const severity = config.strict ? 'error' : 'warning', message = escape(pointer + ' — still translated as ' + JSON.stringify(excerpts(before, before)[0]) + ' in ' + languages.join(', '));
+    if (severity === 'error') errors++;
+    console.log(action ? '::' + severity + ' file=' + escape(source).replaceAll(':', '%3A').replaceAll(',', '%2C') + ',line=' + sourceLine + ',title=DizeLint::' + message : '  ' + severity + ' ' + escape(source) + ':' + sourceLine + ' ' + message);
   }
   // Keys that the code asks for, with "code" in the settings.
   if (config.code && config.code[0] !== 'none' && (!config.only || config.only.includes('undefined'))) {

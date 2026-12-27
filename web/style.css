@@ -63,9 +63,9 @@ header {display: flex; align-items: center; gap: 6px; padding: 10px 24px; border
 .card small .broken {color: var(--red)}
 .bar-track {display: block; height: 3px; background: var(--rule); margin: 5px 0 4px}
 .bar-track span {display: block; height: 100%; background: var(--ink)}
-#code {padding: 14px 16px 16px 24px; border-top: 1px solid var(--line); font-size: 15px; display: grid; gap: 8px; justify-items: start}
-#code p {color: var(--soft)}
-#code button {white-space: normal; text-align: left}
+#past, #code {padding: 14px 16px 16px 24px; border-top: 1px solid var(--line); font-size: 15px; display: grid; gap: 8px; justify-items: start}
+#past p, #code p {color: var(--soft)}
+#past button, #code button {white-space: normal; text-align: left}
 
 .work {min-width: 0; display: flex; flex-direction: column}
 .inputs {display: flex; align-items: center; border-bottom: 1px solid var(--rule); padding: 0 24px}
@@ -105,6 +105,7 @@ h3 {font-size: 16px; margin: 0; color: var(--soft); font-weight: 600}
 .phrase {margin-top: 6px; font-size: 21px; line-height: 1.6; white-space: pre-wrap; max-height: 210px; overflow: auto; max-width: 62ch}
 mark {font-size: .82em; background: none; color: inherit; border-bottom: 1px dotted var(--line)}
 mark.source {background: var(--marker); border: 0; padding: 1px 3px}
+mark.word {font: inherit; font-size: 1em}
 mark.target {color: var(--red); border: 0; text-decoration: line-through 2px}
 em {font-size: 17px; color: var(--soft)}
 #action {border-top: 2px solid var(--ink); padding-top: 14px}
@@ -153,7 +154,7 @@ textarea {display: block; resize: vertical; width: 100%; min-height: 84px; paddi
   #languages {border-right: 0; border-bottom: 1px solid var(--rule)}
   #cards {display: flex; overflow-x: auto; border-top: 1px solid var(--rule)}
   .card {flex: 0 0 176px; border-top: 0; border-right: 1px solid var(--rule); padding: 9px 14px 10px}
-  #code {border-top: 1px solid var(--rule)}
+  #past, #code {border-top: 1px solid var(--rule)}
 }
 @media(max-width:700px) {
   header, .head, footer {padding-left: 16px; padding-right: 16px}
@@ -162,7 +163,7 @@ textarea {display: block; resize: vertical; width: 100%; min-height: 84px; paddi
   .head .spacer {flex-basis: 100%; height: 2px}
   .head button {font-size: 14px; padding: 7px 9px}
   #download {margin-left: 0}
-  #languages>.row, #code {padding-left: 16px}
+  #languages>.row, #past, #code {padding-left: 16px}
   .inputs {flex-direction: column; align-items: stretch; padding: 4px 16px}
   .file {padding: 6px 0}
   .arrow {display: none}
