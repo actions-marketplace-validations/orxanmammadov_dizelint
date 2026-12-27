@@ -77,6 +77,7 @@ It also runs in [GitLab CI and as a pre-commit hook](https://github.com/orxanmam
 | `dizelint --fix` | Restore renamed variables |
 | `dizelint --only outdated` | List translations that are older than their original |
 | `dizelint unused` | List texts that no code uses. `--remove` deletes them in every language |
+| `dizelint rename cart.title basket.title` | Rename a key in every language and in the code |
 | `dizelint fill` | Translate missing texts that the project has translated in another place |
 | `dizelint export` | Write the texts that need a translator to an Excel file per language. `dizelint import` puts them back |
 | `dizelint hardcoded` | List texts that are written in the code. `--fix` uses the key they already have |

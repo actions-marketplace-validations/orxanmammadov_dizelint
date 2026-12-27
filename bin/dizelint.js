@@ -5,7 +5,7 @@ import { parseArgs } from 'node:util';
 import { check, CatalogError, countMessages, emptyCatalog, formatOf, localeOf, pointer, readPair, repeats, rules, syntaxes } from '../lib/check.js';
 import { absentFile, discover } from '../lib/discover.js';
 import { fixAll } from '../lib/fix.js';
-import { removeExtra } from '../lib/write.js';
+import { ManualEdit, removeExtra } from '../lib/write.js';
 import { summarize, toMarkdown, toTable } from '../lib/summary.js';
 import { ignoring, parseConfig } from '../lib/config.js';
 import { baseline, identity } from '../lib/baseline.js';
@@ -14,7 +14,8 @@ import { reusable } from '../lib/reuse.js';
 import { hasOriginals } from '../lib/pairs.js';
 import { ownPairs } from '../lib/originals.js';
 import { decode, encode } from '../lib/encoding.js';
-import { hardcodedIssues, readCode, readHardcoded } from '../lib/code.js';
+import { locate, pathFor, renamable, renameCode, renameIn, spellings } from '../lib/rename.js';
+import { hardcodedIssues, readCode, readFiles, readHardcoded } from '../lib/code.js';
 import { correct } from '../lib/rewrite.js';
 import { describeUse } from '../lib/given.js';
 import { keeping, readSources } from '../lib/usage.js';
@@ -31,6 +32,7 @@ const help = [
   'dizelint init [FOLDER ...]                       Set up a check for every pull request',
   'dizelint unused [--remove]                       List texts that no code uses, or remove them in every language',
   'dizelint hardcoded [--fix]                       List texts that are written in the code, or use the key they already have',
+  'dizelint rename OLD.KEY NEW.KEY                  Rename a key in every language and in the code',
   'dizelint fill [LANGUAGE ...]                     Translate missing texts that the project has translated in another place',
   'dizelint export [LANGUAGE ...]                   Write the texts that need a translator to an Excel file per language',
   'dizelint import FILE.xlsx [FILE2 ...]            Put the translated texts of these files into the project',
@@ -247,6 +249,61 @@ function fixHardcoded(texts, catalog, pairs, read, encodings) {
   return texts.filter(text => !done.has(text));
 }
 
+// Give a key another name, in every language and in the code. All or nothing.
+function rename(pairs, names, values, read, encodings, own) {
+  if (names.length !== 2) throw new Error('Name the old and the new key, as in "dizelint rename cart.title basket.title"');
+  const [old, now] = names;
+  if (!/^[\p{L}\p{N}_-]+(?:[.:/][\p{L}\p{N}_-]+)*$/u.test(now)) throw new Error('A key such as ' + now + ' has to be written by hand');
+  if (old === now) throw new Error('Both keys are the same');
+  if (values.code?.includes('none')) throw new Error('"rename" needs the code');
+  const paths = [...new Set(pairs.map(pair => pair.source))], sources = readSources(paths.filter(renamable), read), found = locate(sources, old);
+  if (!found.length) throw new Error('No text has the key ' + old + (paths.some(path => !renamable(path)) ? '. Files with their original texts, such as .po, have no other keys' : ''));
+  if (found.length > 1) {
+    const files = found.map(one => one.source.split('/').at(-1).replace(/\.\w+$/, '')), single = new Set(files).size === files.length;
+    // The folder that holds a language and its translations.
+    let folder = dirname(found[0].source);
+    while (folder !== '.' && !pairs.some(pair => pair.source === found[0].source && pair.target !== pair.source && pair.target.startsWith(folder + '/'))) folder = dirname(folder);
+    throw new Error(old + ' is in ' + found.map(one => one.source).join(' and ') + '. ' + (single ? 'Name one of them, as in "' + files[0] + '.' + old + '"' : 'Name the folder of one of them behind the keys, as in "dizelint rename ' + old + ' ' + now + ' ' + folder + '"'));
+  }
+  const [place] = found, { source, path, space } = place;
+  if (space && !now.startsWith(space)) throw new Error('The text is in ' + source + ', so the new key has to start with ' + space + ' too');
+  const target = pathFor(path, now.slice(space.length)), texts = new Map(), encoded = new Map();
+  for (const pair of [{ source, target: source }, ...pairs.filter(pair => pair.source === source && !pair.absent)]) {
+    if (texts.has(pair.target)) continue;
+    const before = read(pair.target), locale = pair.locale ?? localeOf(pair.target);
+    try {
+      const after = renameIn(before, { format: formatFor(source, pair.target), syntax: values.syntax, locale, sourceLocale: locale }, path, target);
+      if (after !== null) { texts.set(pair.target, after); encoded.set(pair.target, true); }
+    } catch (error) {
+      if (!(error instanceof ManualEdit || error instanceof CatalogError)) throw error;
+      throw new Error(pair.target + ' — ' + (error instanceof CatalogError ? error.line + ' ' + error.detail : error.message) + '. Nothing was changed');
+    }
+  }
+  const files = texts.size, alone = !space || locate(sources.filter(([name]) => name !== source), path.join('.')).length === 0;
+  const spelled = spellings(place, target, alone), changed = [], left = [], strange = [];
+  readFiles(values.code ?? ['.'], { skip: [...pairs.flatMap(pair => [pair.source, pair.target]), ...own].filter(Boolean) }, (file, before) => {
+    // A report of this tool names every key.
+    if (/"pointer"\s*:/.test(before)) return;
+    const result = renameCode(file, before, spelled, { format: formatOf(source), path }, target);
+    if (before.includes('\ufffd') && result.changed.length) { strange.push(...result.changed.map(({ line }) => [file, line])); return; }
+    if (result.changed.length) texts.set(file, result.text);
+    changed.push(...result.changed.map(one => [file, one.line, one.sure]));
+    left.push(...result.left.map(line => [file, line]));
+  });
+  for (const [file, text] of texts) writeFileSync(file, encoded.has(file) ? encode(text, encodings.get(file)) : text);
+  const n = (value, one, many) => value.toLocaleString('en') + ' ' + (value === 1 ? one : many), show = (list, most = 20) => {
+    for (const [file, line] of list.slice(0, most)) console.log('  ' + clean(file + ':' + line));
+    if (list.length > most) console.log('  … and ' + (list.length - most) + ' more');
+  };
+  const sure = changed.filter(([,, sure]) => sure), other = changed.filter(([,, sure]) => !sure), open = [...left, ...strange];
+  console.log(clean(old) + ' is ' + clean(now) + ' now, in ' + n(files, 'language file', 'language files') + ' and ' + n(changed.length, 'place', 'places') + ' in the code.');
+  if (sure.length) show(sure);
+  if (other.length) { console.log('\nChanged too, but not in a call that translates. Make sure that they mean this text:'); show(other); }
+  if (open.length) { console.log('\nNot changed. Look at these, as they may ask for the old key:'); show(open); }
+  if (!changed.length && !open.length) console.log('The code does not name this key. If another project does, change it there.');
+  return 0;
+}
+
 // The languages that these names mean, or all of them.
 function languagesOf(pairs, wanted) {
   const same = (a, b) => a.toLowerCase().replaceAll('_', '-') === b.toLowerCase().replaceAll('_', '-'), labels = [...new Set(pairs.map(labelOf))].sort();
@@ -387,7 +444,7 @@ function run() {
   if (values.help) { console.log(help); return 0; }
   if (values.version) { console.log(version()); return 0; }
   // A folder may have the name of a command.
-  const command = ['init', 'accept', 'unused', 'hardcoded', 'fill', 'export', 'import'].includes(positionals[0]) && !existsSync(positionals[0]) ? positionals.shift() : undefined;
+  const command = ['init', 'accept', 'unused', 'hardcoded', 'rename', 'fill', 'export', 'import'].includes(positionals[0]) && !existsSync(positionals[0]) ? positionals.shift() : undefined;
   const plain = !command && !positionals.length && process.argv.length === 2;
   const encodings = new Map();
   const read = file => {
@@ -409,6 +466,7 @@ function run() {
   const subjects = [];
   if (command === 'export' || command === 'fill') for (const name of positionals.splice(0)) (isFolder(name) && !localeOf(name) ? positionals : subjects).push(name);
   if (command === 'import') subjects.push(...positionals.splice(0));
+  if (command === 'rename') subjects.push(...positionals.splice(0, 2));
   const github = command === 'init' && usesGitHub();
   const choose = command === 'init' && values.only === undefined;
   if (choose) values.only = 'duplicate,type,placeholder,icu,tag,number,opposite,foreign,link';
@@ -438,6 +496,7 @@ function run() {
   const previous = values.baseline === undefined || command ? new Set() : baseline(read(values.baseline));
   const reports = [], entries = [], problems = new Set(), seen = new Set();
   if (command === 'unused') return unused(pairs, values, config, read, encodings, [configFile, values.baseline]);
+  if (command === 'rename') return rename(pairs, subjects, values, read, encodings, [configFile, values.baseline]);
   if (command === 'fill') return fill(pairs, subjects, values, read, encodings);
   if (command === 'export') return exportTexts(pairs, subjects, values, history, read);
   if (command === 'import') return importTexts(pairs, subjects, values, read, encodings);

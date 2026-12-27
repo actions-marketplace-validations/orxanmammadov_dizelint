@@ -12,6 +12,7 @@ dizelint init [FOLDER ...]
 dizelint accept
 dizelint unused [--remove]
 dizelint hardcoded [--fix]
+dizelint rename OLD.KEY NEW.KEY [FOLDER ...]
 dizelint fill [LANGUAGE ...]
 dizelint export [LANGUAGE ...] [--outdated]
 dizelint import FILE.xlsx ...
@@ -167,6 +168,31 @@ It copies the call from the same file, so it changes only files that translate o
 - `--strict` exits with 1 when there are findings, and `--format json` writes the list for other tools.
 
 To keep new ones out of a project that has some, add `"hardcoded"` to `only` in the settings file and run `dizelint accept` once. From then on the check and the GitHub Action report only new texts, as warnings, or as errors with `"strict": true`.
+
+## Rename a key
+
+```text
+$ npx dizelint rename cart.title basket.title
+cart.title is basket.title now, in 12 language files and 3 places in the code.
+  src/Cart.tsx:14
+  src/Header.tsx:52
+
+Changed too, but not in a call that translates. Make sure that they mean this text:
+  src/menu.ts:8
+
+Not changed. Look at these, as they may ask for the old key:
+  src/Steps.tsx:31
+```
+
+- The key changes in every language, together with its plural forms such as `cart.items_one`. A group such as `cart` works too.
+- Quotes, comments and the order of the texts stay as they are. A key that moves to another group goes there with its text.
+- In the code, it changes the whole key in quotes, and names such as `R.string.title`, `@string/title`, `l10n.title` and `Resources.Title`. A plain word such as `"title"` only changes in a call such as `t("title")`.
+- Keys that the code builds, as in ``t(`cart.${name}`)``, are listed for you. So are data files.
+- If a language file cannot be changed, nothing is written.
+- Use `cart:title` or `cart.title` when `title` is in the file `cart`. A text cannot move to another file.
+- `.po`, `.xliff`, `.xcstrings` and `.stringsdict` files are left out. Findings in a baseline keep the old key, so run `dizelint accept` afterwards if the text has one.
+
+Commit your work first, so that `git diff` shows only the new name.
 
 ## Fill in what is translated already
 
