@@ -16,7 +16,7 @@ import { describeUse } from '../lib/given.js';
 import { keeping, readSources } from '../lib/usage.js';
 import { question, readAnswer } from '../lib/meaning.js';
 import { spawnSync } from 'node:child_process';
-import { findFolders, overview, setupReport, toBaseline, usesGitHub, workflow, WORKFLOW } from '../lib/start.js';
+import { codeFolders, findFolders, overview, setupReport, toBaseline, usesGitHub, workflow, WORKFLOW } from '../lib/start.js';
 import { excerpts, findOutdated, groupOutdated } from '../lib/history.js';
 
 const help = [
@@ -148,7 +148,8 @@ function run() {
   if (command === 'accept' && configFile === undefined) throw new Error('"accept" needs the settings that "init" writes');
   if (command && (values.fix || values.prune)) throw new Error('Use --fix and --prune without "' + command + '"');
   const github = command === 'init' && usesGitHub();
-  if (command === 'init') values.only ??= 'duplicate,type,placeholder,icu,tag';
+  const choose = command === 'init' && values.only === undefined;
+  if (choose) values.only = 'duplicate,type,placeholder,icu,tag';
   let paths = (positionals.length ? positionals : config.folders ?? []).map(path => path.replace(/(?<=[^\\/])[\\/]+$/, '')), found;
   if (!paths.length) {
     if (values.prune) throw new Error('--prune removes texts, so name the folder of the translations');
@@ -175,16 +176,19 @@ function run() {
   const previous = values.baseline === undefined || command ? new Set() : baseline(read(values.baseline));
   const reports = [], entries = [], problems = new Set(), seen = new Set();
   // Without --code only --prune looks at the code.
-  const folder = values.code ?? config.code, none = folder?.length === 1 && folder[0] === 'none';
+  let folder = values.code ?? config.code;
+  const none = folder?.length === 1 && folder[0] === 'none';
   const keep = keeping([...config.keep ?? [], ...values.keep ?? []]);
   let uses, fixed = 0, known = 0;
-  const sources = new Set(pairs.map(pair => pair.source));
+  const sources = new Set(pairs.map(pair => pair.source)), catalogs = pairs.flatMap(pair => [pair.source, pair.target]);
+  if (choose && !folder) folder = codeFolders(readCode(['.'], { skip: catalogs, keep }).usingFiles(readSources(sources, read)).filter(file => !ignoring([...values.ignore, ...found?.ignore ?? []])(file)));
+  if (choose && folder && !none) selected.push('undefined', 'unfilled');
   if (!none && (folder || values.prune)) {
     const missing = folder?.find(path => !isFolder(path) && !isFile(path));
     if (missing !== undefined) throw new Error('Cannot find ' + missing);
     const texts = [];
     for (const source of sources) try { texts.push(read(source)); } catch { /* reported below */ }
-    uses = readCode(folder ?? ['.'], { skip: [...pairs.flatMap(pair => [pair.source, pair.target]), values.baseline, configFile].filter(Boolean), catalogs: texts, keep });
+    uses = readCode(folder ?? ['.'], { skip: [...catalogs, values.baseline, configFile].filter(Boolean), catalogs: texts, keep });
     if (values.prune && uses.large.length) console.error('DizeLint — not read, over 1 MB: ' + clean(uses.large.slice(0, 5).join(', ')) + (uses.large.length > 5 ? ', …' : ''));
     if (!uses.size) throw new Error('No code found in ' + (folder ?? ['this folder']).join(', ') + '. Name its folder with --code, or use --code none');
   }
@@ -318,7 +322,7 @@ function run() {
       if (total && existsSync(file)) throw new Error(file + ' is already here, nothing was changed');
       const ignore = [...values.ignore, ...found?.ignore ?? []], written = ['dizelint.config.json'];
       const settings = { folders: paths.map(path => path.replaceAll('\\', '/')), sourceLanguage: values['source-language'], ignore: ignore.length ? ignore : undefined,
-        syntax: values.syntax === 'auto' ? undefined : values.syntax, only: selected, strict: values.strict, baseline: total ? file : undefined };
+        syntax: values.syntax === 'auto' ? undefined : values.syntax, code: none ? undefined : folder, only: selected, strict: values.strict, baseline: total ? file : undefined };
       writeFileSync('dizelint.config.json', JSON.stringify(settings, null, 2) + '\n');
       if (total) { writeFileSync(file, toBaseline(reports)); written.push(file); }
       if (github && !existsSync(WORKFLOW)) {
@@ -326,7 +330,7 @@ function run() {
         writeFileSync(WORKFLOW, workflow);
         written.push(WORKFLOW);
       }
-      console.log(setupReport({ folders: settings.folders, known: total, written, github }).split('\n').map(clean).join('\n'));
+      console.log(setupReport({ folders: settings.folders, code: settings.code, known: total, written, github }).split('\n').map(clean).join('\n'));
     }
     for (const problem of problems) console.error('DizeLint — ' + clean(problem));
     if (problems.size) console.error('DizeLint — correct these files, or add them to "ignore" in the settings. The check fails until then');

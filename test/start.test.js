@@ -98,3 +98,31 @@ test('a known problem of the source stays known for a new language', t => {
   assert.equal(p.cli().status, 0);
   assert.equal(p.action().status, 0);
 });
+test('init includes the code that shows the texts', t => {
+  const p = project(t, { ...app, 'src/ui/a.js': "t('hi', { x })\nt('open')\n", 'src/b.vue': "{{ $t('bye', { name }) }}", 'test/c.js': "t('hi')", 'tools/d.js': 'console.log(1)' });
+  const first = p.cli('init');
+  assert.equal(first.status, 0, first.stderr);
+  assert.match(first.stdout, /for src\/l and the code in src\b/);
+  const settings = JSON.parse(p.read('dizelint.config.json'));
+  assert.deepEqual(settings.code, ['src']);
+  assert.ok(settings.only.includes('unfilled') && settings.only.includes('undefined'));
+  assert.match(p.read('dizelint.baseline.json'), /"unfilled"/);
+  assert.equal(p.cli().status, 0);
+  assert.equal(p.action().status, 0);
+  p.write({ 'src/ui/n.js': "t('bye', { nam })" });
+  assert.match(p.cli().stdout, /src\/ui\/n\.js:1 {2}error {2}unfilled \/bye/);
+  assert.equal(p.action().status, 1);
+});
+test('init leaves the code out when nothing uses the texts, or on request', t => {
+  const quiet = project(t, app);
+  assert.doesNotMatch(quiet.cli('init').stdout, /code in/);
+  assert.equal(JSON.parse(quiet.read('dizelint.config.json')).code, undefined);
+  const off = project(t, { ...app, 'src/a.js': "t('open')" });
+  off.cli('init', '--code', 'none');
+  const settings = JSON.parse(off.read('dizelint.config.json'));
+  assert.equal(settings.code, undefined);
+  assert.ok(!settings.only.includes('unfilled'));
+  const own = project(t, { ...app, 'public/build/a.js': "t('open')", 'docs/a.mdx': "t('open')", 'app/a.js': "t('open')", 'web/x/b.js': "t('open')" });
+  own.cli('init');
+  assert.deepEqual(JSON.parse(own.read('dizelint.config.json')).code, ['app', 'web/x']);
+});

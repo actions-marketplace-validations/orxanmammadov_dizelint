@@ -2,7 +2,7 @@
 
 **Uygulamandaki bozuk çevirileri kullanıcılarından önce bulur.** Hesap, dosya yükleme ve ayar gerekmez.
 
-[**Tarayıcıda dene**](https://orxanmammadov.github.io/dizelint/) · [English](README.md)
+[**Tarayıcıda dene**](https://orxanmammadov.github.io/dizelint/) · [npm](https://www.npmjs.com/package/dizelint) · [GitHub Marketplace](https://github.com/marketplace/actions/dizelint-locale-review) · [English](README.md)
 
 ## Başla
 
@@ -28,7 +28,7 @@ Ayar dosyasını ve GitHub iş akışını yazar. Bugünkü sorunlar bir kez kay
 - **Eskimiş çeviriler:** İngilizce metin değişmiş, çeviri eski anlamda kalmıştır.
 - **Bozuk mesajlar:** Kapanmamış bir çoğul veya etiket yüzünden uygulama hata gösterebilir.
 - **Eksik metinler ve çoğul biçimleri**
-- **Koddaki yanlış anahtarlar**
+- **Koddaki hatalar**
 
 Çevirinin güzel olup olmadığını değerlendirmez. Yanlış bir bulguyu `dizelint accept` ile bilinenlere ekleyebilirsin.
 

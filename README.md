@@ -46,7 +46,7 @@ This writes the settings and a GitHub workflow. Problems that you already have a
 | **Outdated translations** | The English text now warns that data is deleted, and 11 languages still have the old text. [How it works](docs/outdated.md) |
 | **Broken messages** | A plural or a tag that is not closed, so the app shows an error or nothing |
 | **Missing texts and forms** | Keys that a language lacks, or the Polish plural form that English does not have |
-| **Mistakes in the code** | `t('cart.titel')` asks for a key that does not exist, or the text needs `{name}` and the code never hands it over. [How to turn it on](docs/command-line.md#find-keys-that-the-source-lacks) |
+| **Mistakes in the code** | `t('cart.titel')` asks for a key that does not exist, or the text needs `{name}` and the code never hands it over. `init` turns this on. [Details](docs/command-line.md#find-keys-that-the-source-lacks) |
 
 It can also [correct renamed variables](docs/command-line.md#correct-renamed-variables) and [remove unused keys](docs/command-line.md#remove-unknown-keys).
 
