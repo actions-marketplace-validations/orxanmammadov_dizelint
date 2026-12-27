@@ -11,7 +11,7 @@
 Run this in the folder of your project. It needs Node.js 20 or newer, finds the texts by itself and changes nothing.
 
 ```sh
-npx github:orxanmammadov/dizelint
+npx dizelint
 ```
 
 This is the real output for [Uptime Kuma](https://github.com/louislam/uptime-kuma), shortened:
@@ -31,7 +31,7 @@ No Node.js? [Open the page](https://orxanmammadov.github.io/dizelint/) and enter
 ## Check every pull request
 
 ```sh
-npx github:orxanmammadov/dizelint init
+npx dizelint init
 ```
 
 This writes the settings and a GitHub workflow. Problems that you already have are noted once, so **only new ones fail the check**. Missing translations never do. Commit the files, and you are done. [What exactly it writes](docs/command-line.md#set-up-a-project)

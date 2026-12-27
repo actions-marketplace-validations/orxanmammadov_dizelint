@@ -9,7 +9,7 @@
 Projenin klasöründe çalıştır. Node.js 20 veya üstü yeterli. Metinleri kendisi bulur ve hiçbir dosyayı değiştirmez.
 
 ```sh
-npx github:orxanmammadov/dizelint
+npx dizelint
 ```
 
 Node.js yoksa [sayfayı aç](https://orxanmammadov.github.io/dizelint/), bir GitHub projesinin adresini gir veya klasör seç. Kendi dosyaların cihazından çıkmaz.
@@ -17,7 +17,7 @@ Node.js yoksa [sayfayı aç](https://orxanmammadov.github.io/dizelint/), bir Git
 ## Her pull request'i denetle
 
 ```sh
-npx github:orxanmammadov/dizelint init
+npx dizelint init
 ```
 
 Ayar dosyasını ve GitHub iş akışını yazar. Bugünkü sorunlar bir kez kaydedilir, denetimi **yalnızca yeni sorunlar** düşürür. Eksik çeviriler düşürmez. Dosyaları commit'lemen yeterli.
