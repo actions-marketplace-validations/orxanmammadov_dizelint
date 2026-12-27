@@ -2,7 +2,7 @@
 
 [**Download the offline app**](https://github.com/orxanmammadov/dizelint/raw/refs/heads/main/index.html) · [Türkçe](README.tr.md) · [Contributing](CONTRIBUTING.md)
 
-Find broken variables and missing keys in translated JSON, JavaScript, TypeScript, Flutter ARB, PHP and YAML files before a release. Review suggested JSON edits in your browser, or check a set of catalogs in CI. Both use the same JavaScript engine.
+Find broken variables and missing keys in translated JSON, JavaScript, TypeScript, Flutter ARB, PHP and YAML files before a release. Review suggested edits in your browser, or check a set of catalogs in CI. Both use the same JavaScript engine.
 
 For example, translating `{{city}}` as `{{şehir}}` breaks the connection to the application. Moving a percent sign from `{percent}%` to `%{percent}` is fine. DizeLint flags the first change and accepts the second.
 
@@ -14,19 +14,19 @@ Download [index.html](index.html), save it locally and open it in a recent brows
 
 ### See every language at once
 
-Choose **Open folder**, or drop a folder or several JSON or ARB files on the page. DizeLint pairs them by name, as described in [Check a whole folder](#check-a-whole-folder), and shows a card for each language. The percentage is the share of source messages that have a translation without errors that differs from the source, apart from names and short labels. It does not judge the wording.
+Choose **Open folder**, or drop a folder or several files on the page. DizeLint pairs them by name, as described in [Check a whole folder](#check-a-whole-folder), and shows a card for each language. The percentage is the share of source messages that have a translation without errors that differs from the source, apart from names and short labels. It does not judge the wording.
 
-Select a card to review that language. A dot marks changes that you have not downloaded. Files that a language lacks are listed as new, so you can write and download them. Undo works separately for each file. **Report** covers all languages and can serve as a CLI baseline when the paths match. JavaScript, TypeScript, PHP and YAML files are checked by the CLI and the action only.
+Select a card to review that language. A dot marks changes that you have not downloaded. Files that a language lacks are listed as new, so you can write and download them. Undo works separately for each file. **Report** covers all languages and can serve as a CLI baseline when the paths match. Every supported file type opens on the page. Edits keep the layout, quotes and comments of the file. A value that is code, or shared by several keys, has to be changed by hand, and in JavaScript, TypeScript, PHP and YAML so does removing a key.
 
 ### Compare two files
 
-Drop a reference JSON file on **Source** and another on **Translation**, or use the pencil buttons to paste text. Review each finding. **Download translation** saves the current target as a new file. **Report** exports the findings, including possible replacement strings. Check reports for private content before sharing them.
+Drop a reference file on **Source** and another on **Translation**, or use the pencil buttons to paste text. Review each finding. **Download translation** saves the current target as a new file. **Report** exports the findings, including possible replacement strings. Check reports for private content before sharing them.
 
 Files stay in memory. The page includes its fonts and scripts, makes no network requests and has a 5 MB per-file limit. Close the tab to discard edits. The editor keeps up to twelve undo steps.
 
 ## Check a pull request with GitHub Actions
 
-Use this workflow in a repository with two or more JSON catalogs. Adjust the paths to match your project. The action includes its dependencies. It does not install or run code from the repository it reviews.
+Use this workflow in a repository with two or more catalogs. Adjust the paths to match your project. The action includes its dependencies. It does not install or run code from the repository it reviews.
 
 ```yaml
 name: Review translations
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: orxanmammadov/dizelint@v0.11.0
+      - uses: orxanmammadov/dizelint@v0.12.0
         with:
           source: locales/en.json
           targets: |

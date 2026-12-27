@@ -48,7 +48,7 @@ Laravel gibi projelerin `return [ … ];` biçimindeki PHP dil dosyaları da oku
 
 Flutter’ın `.arb` dosyaları komut satırında, GitHub Action’da ve tarayıcı sayfasında denetlenir. `@` ile başlayan açıklama anahtarları karşılaştırılmaz. Dosya adıyla uyuşmayan `@@locale` hata sayılır, çünkü Flutter bu durumda derlemeyi durdurur.
 
-Rails, Symfony ve vue-i18n projelerinin `.yml` ve `.yaml` dosyaları da okunur. `%{name}` ve `%name%` değişkenleri denetlenir. Türkçe bir Rails dosyası yanlışlıkla `en:` ile başlıyorsa hata verilir. JavaScript, TypeScript, PHP ve YAML dosyaları tarayıcı sayfasında açılmaz.
+Rails, Symfony ve vue-i18n projelerinin `.yml` ve `.yaml` dosyaları da okunur. `%{name}` ve `%name%` değişkenleri denetlenir. Türkçe bir Rails dosyası yanlışlıkla `en:` ile başlıyorsa hata verilir. Bütün bu dosyalar tarayıcı sayfasında da açılır ve düzenlenir. Dosyanın düzeni, tırnakları ve yorumları korunur. Kod olan veya birkaç anahtarın paylaştığı değerler elle değiştirilmelidir. JavaScript, TypeScript, PHP ve YAML dosyalarında anahtar silmek de elle yapılır.
 
 Ayarları `dizelint.config.json` dosyasına yazarsan yalnızca `dizelint` komutu yeterli olur. `folders`, `sourceLanguage`, `ignore`, `only`, `syntax`, `baseline` ve `strict` ayarları kullanılabilir. Örnek [İngilizce kılavuzda](README.md#keep-settings-in-a-file).
 

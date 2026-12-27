@@ -1,7 +1,7 @@
-import { check, localeOf, rules, syntaxes } from '../lib/check.js';
-import { valueAt, edit } from '../lib/edit.js';
+import { check, countMessages, emptyCatalog, formatOf, holdsCatalog, localeOf, readPair, rules, syntaxes } from '../lib/check.js';
+import { applySuggestion, ManualEdit, write } from '../lib/write.js';
 import { simpleTokens } from '../lib/tokens.js';
-import { absentFile, languagesIn, pairCatalogs, progress } from '../lib/pairs.js';
+import { absentFile, isCatalogPath, languagesIn, pairCatalogs, progress } from '../lib/pairs.js';
 import { icon } from './ui.js';
 import turkish from './tr.json';
 import english from './en.json';
@@ -22,15 +22,26 @@ function samples() {
 }
 // Every pair has a source, a target and its latest result. "files" is the pair on screen.
 let pairs = samples(), files = pairs[0], folder = null;
-// Flutter's .arb files are JSON with extra keys for descriptions.
-const isCatalog = name => /\.(?:json|arb)$/i.test(name);
-const formatFor = (...names) => names.some(name => /\.arb$/i.test(name)) ? 'arb' : 'json';
-const parse = text => JSON.parse(text.replace(/^\uFEFF/, ''));
+const optionsFor = ({ source, target, locale }) => ({ syntax, format: formatOf(source.name), targetFormat: formatOf(target.name),
+  sourceLocale: localeOf(source.name), locale: localeOf(locale ?? target.name) });
+const blank = name => emptyCatalog[formatOf(name)] + '\n';
+const isJson = name => ['json', 'arb'].includes(formatOf(name));
+const extension = name => /\.\w+$/.exec(name)?.[0] ?? '.json';
+// Pasted text has no file name, so its first characters decide.
+function typeOf(text, name) {
+  if (/^\uFEFF?\s*<\?php/.test(text)) return '.php';
+  if (/^\uFEFF?\s*\{/.test(text)) return formatOf(name) === 'arb' ? '.arb' : '.json';
+  if (/^\uFEFF?\s*(?:\/[/*]|(?:import|export|const|let|var|module|exports)\b|['"]use strict)/.test(text)) return formatOf(name) === 'js' ? extension(name) : '.ts';
+  if (/^(?!\s)[^\n]+:(?:\s|$)/m.test(text)) return formatOf(name) === 'yaml' ? extension(name) : '.yml';
+  return extension(name);
+}
 let result, data, active, filtered, sample = true, syntax = 'auto', timer, run = 0;
 const dirty = () => pairs.some(pair => pair.target.text !== pair.target.saved);
 const wait = () => new Promise(resolve => setTimeout(resolve));
 const name = issue => issue.path.map(k => String(k).replaceAll('\\','\\\\').replaceAll('.', '\\.')).join('.') || '""';
-const from = (side, issue) => valueAt(data[side], side === 'source' && issue.sourcePath || issue.path);
+const plain = node => !node?.items ? node?.value : node.type === 'array' ? [...node.items.values()].map(plain)
+  : Object.fromEntries([...node.items].map(([key, child]) => [key, plain(child)]));
+const from = (side, issue) => plain((side === 'source' && issue.sourcePath || issue.path).reduce((node, key) => node?.items?.get(key), data[side]));
 // One message can have both a variable and a tag problem.
 const id = issue => issue && issue.code + issue.pointer;
 const display = value => typeof value === 'string' ? value : JSON.stringify(value);
@@ -55,7 +66,7 @@ function open(title, content) {
 }
 
 function download(name, content) {
-  const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
+  const url = URL.createObjectURL(new Blob([content], { type: 'application/octet-stream' }));
   const link = document.createElement('a');
   link.href = url;
   link.download = name;
@@ -65,12 +76,11 @@ function download(name, content) {
 
 function analyse(pair) {
   try {
-    pair.result = check(pair.source.text, pair.target.text, { syntax, format: formatFor(pair.source.name, pair.target.name),
-      sourceLocale: localeOf(pair.source.name), locale: localeOf(pair.locale ?? pair.target.name) });
+    pair.result = check(pair.source.text, pair.target.text, optionsFor(pair));
     pair.error = null;
   } catch (error) {
     // An unreadable translation still counts as work to do.
-    const checked = error.side === 'target' ? check(pair.source.text, '{}', { format: formatFor(pair.source.name) }).checked : 0;
+    const checked = error.side === 'target' ? countMessages(pair.source.text, formatOf(pair.source.name)) : 0;
     pair.result = { checked, issues: [] };
     pair.error = error;
   }
@@ -103,14 +113,17 @@ function load(side, text, filename, typed) {
   if (new Blob([text]).size > 5000000) throw new Error(t('limit'));
   // Text typed for one file of a project stays in that project.
   if (typed && !sample && pairs.length > 1) {
-    check(side === 'source' ? text : '{}', side === 'target' ? text : '{}', { syntax, format: formatFor(files[side].name) });
+    const { name } = files[side];
+    readPair(blank(name), text, { format: formatOf(name) });
     if (side === 'target') remember();
     files[side].text = text;
     if (side === 'source') files.source.saved = text;
     analyseAll(pairs.filter(pair => pair[side] === files[side])).then(done => done && render());
     return true;
   }
-  check(side === 'source' ? text : files.source.text, side === 'target' ? text : files.target.text, { syntax, format: formatFor(filename) });
+  if (typed) filename = side + typeOf(text, files[side].name);
+  if (!isCatalogPath(filename)) throw new Error(t('fileTypes'));
+  readPair(blank(filename), text, { format: formatOf(filename) });
   if ((side === 'target' || pairs.length > 1) && dirty() && !confirm(t('discard'))) return false;
   const pair = { source: files.source, target: files.target, [side]: entry(filename, text) };
   run++;
@@ -123,15 +136,8 @@ function load(side, text, filename, typed) {
 // Read only the files that belong to a pair. "found" maps paths to File objects.
 async function openMany(found, language) {
   try {
-    const paths = [...found.keys()].filter(path => isCatalog(path) && !/(?:^|\/)(?:node_modules|\.[^/]*)\//.test(path));
+    const paths = [...found.keys()].filter(path => isCatalogPath(path) && !/(?:^|\/)(?:node_modules|\.[^/]*)\//.test(path));
     const languages = language ? [language] : languagesIn(paths);
-    let source, matched = [];
-    for (source of languages) {
-      matched = pairCatalogs(paths, source).pairs;
-      if (matched.length) break;
-    }
-    if (!matched.length) throw new Error(t('noPairs'));
-    if (dirty() && !confirm(t('discard'))) return render();
     toast(t('checking') + '…');
     const entries = new Map();
     async function read(path) {
@@ -144,12 +150,26 @@ async function openMany(found, language) {
       entries.set(path, entry(path, text));
       return entries.get(path);
     }
-    const list = [];
-    for (const { source: from, target, locale, absent } of matched) {
-      list.push({ source: await read(from), target: absent ? entry(target, '{}\n', true) : await read(target), locale });
+    const list = [], holds = new Map();
+    // A folder of a project has code too, such as "en/index.js".
+    async function catalog(path) {
+      const file = await read(path);
+      if (!holds.has(path)) holds.set(path, holdsCatalog(file.text, formatOf(path)));
+      return holds.get(path) ? file : null;
     }
+    let source;
+    for (source of languages) {
+      for (const { source: from, target, locale, absent } of pairCatalogs(paths, source).pairs) {
+        const pair = { source: await catalog(from), target: absent ? entry(target, blank(target), true) : await catalog(target), locale };
+        if (pair.source && pair.target) list.push(pair);
+      }
+      if (list.length) break;
+    }
+    if (!list.length) throw new Error(t('noPairs'));
+    if (dirty() && !confirm(t('discard'))) { toast(''); return render(); }
     if (!await analyseAll(list)) return;
-    folder = { found, source, languages: languagesIn(paths) };
+    const used = paths.filter(path => formatOf(path) !== 'js' || holds.get(path));
+    folder = { found, source, languages: languagesIn(used) };
     show(list);
     toast('');
   } catch (error) { toast(error.message); }
@@ -165,11 +185,11 @@ async function dropped(transfer) {
   const found = new Map();
   const skip = name => name === 'node_modules' || name.startsWith('.');
   async function visitHandle(handle, path) {
-    if (handle.kind === 'file') { if (isCatalog(path)) found.set(path, await handle.getFile()); }
+    if (handle.kind === 'file') { if (isCatalogPath(path)) found.set(path, await handle.getFile()); }
     else if (!skip(handle.name)) for await (const child of handle.values()) await visitHandle(child, path + '/' + child.name);
   }
   async function visitEntry(item, path) {
-    if (item.isFile) { if (isCatalog(path)) found.set(path, await new Promise((resolve, reject) => item.file(resolve, reject))); }
+    if (item.isFile) { if (isCatalogPath(path)) found.set(path, await new Promise((resolve, reject) => item.file(resolve, reject))); }
     else if (!skip(item.name)) {
       const reader = item.createReader();
       for (;;) {
@@ -237,19 +257,25 @@ function view(pair) {
   render();
 }
 
-function rawEditor(side) {
+function rawEditor(side, at) {
   const file = files[side];
   open(t(side) + ' · ' + file.name,
-    '<textarea aria-label="JSON" id="raw" spellcheck="false"></textarea><p role="alert" id="invalid"></p>' +
+    '<textarea aria-label="' + t('paste') + '" id="raw" spellcheck="false"></textarea><p role="alert" id="invalid"></p>' +
     '<div class="row"><button id="browse" class="border">' + icon('up') + t('change') + '</button>' +
     '<div class="spacer"></div><button class="primary" id="use">' + t('load') + '</button></div>');
   $('raw').value = file.text;
   $('raw').focus();
-  $('raw').select();
+  if (at) {
+    // Show the line of the finding.
+    const start = file.text.split('\n').slice(0, at - 1).join('\n').length + (at > 1);
+    const end = file.text.indexOf('\n', start);
+    $('raw').setSelectionRange(start, end < 0 ? file.text.length : end);
+    $('raw').scrollTop = Math.max(0, at - 4) * parseFloat(getComputedStyle($('raw')).lineHeight);
+  } else $('raw').select();
   $('browse').onclick = () => $(side + 'File').click();
   $('use').onclick = () => {
     try {
-      if (load(side, $('raw').value, side + '.' + formatFor(file.name), true)) $('modal').close();
+      if (load(side, $('raw').value, file.name, true)) $('modal').close();
     } catch (e) { $('invalid').textContent = t('validate') + ' ' + e.message; }
   };
 }
@@ -260,7 +286,7 @@ function fileBox(side) {
     '<div class="file-info"><div class="label">' + t(side) + '</div><strong dir="auto">' + esc(file.name) + '</strong></div>' +
     '<button class="square" id="' + side + 'Paste"></button>' +
     '<button class="border" id="' + side + 'Pick">' + icon('up') + t('change') + '</button>' +
-    '<input type="file" accept=".json,.arb,application/json" multiple hidden id="' + side + 'File">');
+    '<input type="file" accept=".json,.arb,.js,.mjs,.cjs,.ts,.mts,.cts,.php,.yml,.yaml" multiple hidden id="' + side + 'File">');
   button(side + 'Paste', 'edit', t('paste') + ' · ' + t(side));
   $(side + 'Paste').onclick = () => rawEditor(side);
   $(side + 'Pick').onclick = () => $(side + 'File').click();
@@ -320,7 +346,10 @@ function render() {
   if (!files.result) pairs.forEach(analyse);
   renderLanguages();
   result = files.result;
-  if (!files.error) data = { source: parse(files.source.text), target: parse(files.target.text) };
+  if (!files.error) {
+    const [source, target] = readPair(files.source.text, files.target.text, optionsFor(files));
+    data = { source, target };
+  }
   const errors = result.issues.filter(i => i.severity === 'error').length;
   const warns = result.issues.length - errors;
   html('summary', '<span>' + result.checked + ' ' + t('keys') + '</span>' +
@@ -393,15 +422,17 @@ function remember() {
 
 function commit(issue, value) {
   try {
-    const updated = edit(files.target.text, issue.path, value);
-    check(files.source.text, updated, { syntax, format: formatFor(files.source.name, files.target.name) });
+    const { source, target } = files, options = optionsFor(files);
+    const updated = value !== undefined && value === issue.suggestion ? applySuggestion(source.text, target.text, options, issue)
+      : write(source.text, target.text, options, issue.path, value);
+    check(source.text, updated, options);
     remember();
     files.target.text = updated;
     active = id(filtered[filtered.indexOf(issue) + 1]) ?? id(issue);
     analyse(files);
     render();
     toast(t('applied'));
-  } catch (error) { toast(error.message === 'array-order' ? t('order') : error.message); }
+  } catch (error) { toast(error.message === 'array-order' ? t('order') : error instanceof ManualEdit ? t('manual') : error.message); }
 }
 
 function detail() {
@@ -410,7 +441,7 @@ function detail() {
     html('detail', '<div class="empty">' + icon('icu', 36) + '<h2>' + t('unreadable') + '</h2><p>' + esc(files[side].name) +
       (files.error.line ? ' · ' + t('line') + ' ' + files.error.line : '') + ' · ' + esc(files.error.detail ?? files.error.message) +
       '</p><button class="border" id="fix">' + icon('edit') + t('paste') + '</button></div>');
-    $('fix').onclick = () => rawEditor(side);
+    $('fix').onclick = () => rawEditor(side, files.error.line);
     return;
   }
   const issue = filtered.find(i => id(i) === active);
@@ -428,7 +459,8 @@ function detail() {
   }
   const suggestion = issue.suggestion !== undefined;
   const side = issue.side ?? 'target';
-  const editable = issue.code !== 'extra' && issue.sourceType === 'string' && issue.code !== 'type' && side === 'target';
+  const removable = isJson(files.target.name);
+  const editable = !['extra', 'duplicate'].includes(issue.code) && issue.sourceType === 'string' && issue.code !== 'type' && side === 'target';
   let message = '';
   if (['placeholder', 'tag'].includes(issue.code) && !suggestion) {
     if (issue.missing.length) message += t('expected') + ' <code>' + esc(issue.missing.join(', ')) + '</code> ';
@@ -465,10 +497,10 @@ function detail() {
       '<button class="primary" id="apply">' + icon('ok') + t('apply') + '</button></div></div>');
     $('apply').onclick = () => commit(issue, issue.suggestion);
     $('edit').onclick = editor;
-  } else if (issue.code === 'extra') {
+  } else if (issue.code === 'extra' && removable) {
     html('action', '<button class="border" id="remove">' + icon('trash') + t('remove') + '</button>');
     $('remove').onclick = () => { if (confirm(t('confirm'))) commit(issue, undefined); };
-  } else if (issue.code === 'duplicate' && side === 'target') {
+  } else if (issue.code === 'duplicate' && side === 'target' && removable) {
     // Removing a key takes the first one, which nothing uses.
     action.insertAdjacentHTML('beforeend', '<button class="border" id="remove">' + icon('trash') + t('removeFirst') + '</button>');
     $('remove').onclick = () => commit(issue, undefined);
@@ -477,7 +509,7 @@ function detail() {
     $('edit').onclick = editor;
   } else {
     action.insertAdjacentHTML('beforeend', '<button class="border" id="fix">' + icon('edit') + t('paste') + '</button>');
-    $('fix').onclick = () => rawEditor(side);
+    $('fix').onclick = () => rawEditor(side, side === 'source' ? issue.sourceLine : issue.line);
   }
 }
 
@@ -500,7 +532,7 @@ $('report').onclick = () => download('dizelint-report.json', JSON.stringify(pair
 })), null, 2));
 $('download').onclick = () => {
   const file = files.target.name.split('/').at(-1);
-  download(file.replace(/\.(?:json|arb)$/i, '') + '.checked.' + formatFor(file), files.target.text);
+  download(file.slice(0, -extension(file).length) + '.checked' + extension(file), files.target.text);
   files.target.saved = files.target.text;
   renderLanguages();
 };
