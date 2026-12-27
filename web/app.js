@@ -9,6 +9,7 @@ import { catalogPairs } from '../lib/xcstrings.js';
 import { decode, encode } from '../lib/encoding.js';
 import { fixAll } from '../lib/fix.js';
 import { findUnused, mostUnused } from '../lib/unused.js';
+import { catalogOf, indexHardcoded } from '../lib/hardcoded.js';
 import { indexCode, isCode, isSkipped, keeping, readSources } from '../lib/usage.js';
 import { parseConfig } from '../lib/config.js';
 import { zip } from '../lib/zip.js';
@@ -708,9 +709,12 @@ async function scanCode() {
     const settings = [...found.keys()].find(path => (repository ? /^dizelint\.config\.json$/ : /^(?:[^/]+\/)?dizelint\.config\.json$/).test(path));
     const text = async file => new TextDecoder().decode(await file.arrayBuffer());
     const index = indexCode(keeping(settings && parseConfig(await text(found.get(settings)), settings).keep));
+    const sources = new Map(pairs.map(pair => [pair.source.name, pair.source.text])), trees = readSources(sources.keys(), path => sources.get(path)), written = indexHardcoded(catalogOf(trees));
     let last = performance.now(), done = 0;
     await prepare(files.map(([path, file]) => async () => {
-      index.add(path, await text(file));
+      const code = await text(file);
+      index.add(path, code);
+      written.add(path, code);
       done++;
       if (performance.now() - last < 60) return;
       if (!repository) toast(t('checking') + ' ' + done + ' / ' + files.length);
@@ -718,10 +722,8 @@ async function scanCode() {
       last = performance.now();
     }), repository);
     if (folder !== own) return;
-    const sources = new Map(pairs.map(pair => [pair.source.name, pair.source.text]));
     const uses = index.finish([...sources.values()]);
-    const trees = readSources(sources.keys(), path => sources.get(path));
-    own.code = { uses, missing: uses.undefinedKeys(trees), unfilled: uses.unfilledTexts(trees), unused: findAllUnused(trees, uses) };
+    own.code = { uses, missing: uses.undefinedKeys(trees), unfilled: uses.unfilledTexts(trees), unused: findAllUnused(trees, uses), hardcoded: written.finish().texts.sort((a, b) => !a.keys - !b.keys).map(({ file, line, text, keys }) => ({ file, issues: [{ path: [text], line, keys }] })) };
     render();
     toast('');
   } catch (error) { toast(error instanceof GitHubError ? explain(error) : error.message); }
@@ -871,14 +873,16 @@ function renderCode() {
     $('scan').onclick = async () => { $('scan').disabled = true; await scanCode(); if ($('scan')) $('scan').disabled = false; };
     return;
   }
-  const { uses, missing, unfilled, unused } = folder.code, [count, gaps, idle] = [missing, unfilled, unused].map(list => list.reduce((sum, { issues }) => sum + issues.length, 0));
+  const { uses, missing, unfilled, unused, hardcoded } = folder.code, [count, gaps, idle, hard] = [missing, unfilled, unused, hardcoded].map(list => list.reduce((sum, { issues }) => sum + issues.length, 0));
   const extras = pairs.reduce((sum, pair) => sum + pair.result.issues.filter(issue => issue.code === 'extra').length, 0);
   html('code', '<h3>' + t('codeTitle') + '</h3><p>' + uses.size + ' ' + t('scanned') + '</p>' + (count ? '<button class="border" id="lost">' + count + ' ' + t('lost') + '</button>' : '<p>' + t('noneLost') + '</p>') +
     (gaps ? '<button class="border" id="gaps">' + gaps + ' ' + t('gaps') + '</button>' : '') +
+    (hard ? '<button class="border" id="hard">' + hard + ' ' + t('hard') + '</button>' : '') +
     (idle ? '<button class="border" id="idle">' + idle + ' ' + t('idle') + '</button>' : '') +
     (extras ? '<button class="border" id="prune">' + t('prune') + '</button>' : ''));
   if (count) $('lost').onclick = () => showPlaces('lost', folder.code.missing);
   if (gaps) $('gaps').onclick = () => showPlaces('gaps', folder.code.unfilled);
+  if (hard) $('hard').onclick = () => showPlaces('hard', folder.code.hardcoded);
   if (idle) $('idle').onclick = () => showPlaces('idle', folder.code.unused);
   if (extras) $('prune').onclick = () => { if (confirm(t('pruneConfirm'))) changeAll((pair, ...rest) => removeExtra(...rest, undefined, path => uses.use(path, pair.target.name)), t('pruned')); };
 }
@@ -887,7 +891,7 @@ function showPlaces(name, list) {
   const { repository } = folder;
   open(t(name + 'Title'), '<p>' + t(name + 'About') + '</p><ul class="places">' + list.flatMap(({ file, issues }) => issues.map(issue => {
     const place = esc(file + ':' + issue.line);
-    return '<li><code>' + esc(issue.path.join('.')) + '</code>' + (issue.missing ? '<span>' + t('gapsNeeds') + ' <code>' + esc(issue.missing.join(' ')) + '</code></span>' : '') + (repository ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(linkTo(repository, 'blob', file, issue.line)) + '">' + place + '</a>' : '<span>' + place + '</span>') + '</li>';
+    return '<li><code>' + esc(issue.path.join('.')) + '</code>' + (issue.missing ? '<span>' + t('gapsNeeds') + ' <code>' + esc(issue.missing.join(' ')) + '</code></span>' : '') + (issue.keys ? '<span>' + t('hardKey') + ' <code>' + esc(issue.keys[0]) + '</code></span>' : '') + (repository ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(linkTo(repository, 'blob', file, issue.line)) + '">' + place + '</a>' : '<span>' + place + '</span>') + '</li>';
   })).join('') + '</ul>');
 }
 

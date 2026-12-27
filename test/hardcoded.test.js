@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { indexHardcoded } from '../lib/hardcoded.js';
+import { indexHardcoded, readTexts } from '../lib/hardcoded.js';
+import { rewrite } from '../lib/rewrite.js';
 
 const catalog = [['common.save', 'Save'], ['common.name', 'Your name'], ['hint', 'Please save your work and sign in to the page. You can cancel, close or search.']];
 function find(path, code, options = { every: true }) {
@@ -49,6 +50,49 @@ test('reads Vue, Svelte, Astro and Angular files', () => {
   assert.deepEqual(texts('a.component.html', '@let first = second.value;\n@if (list().length < 3) {\n<b [title]="\'Your name\'" i18n>Save</b><b>Close</b>\n} @else {\n<b>{{ "Search" | translate }}</b><img alt="Save it" i18n-alt>\n}'), ['Your name', 'Close']);
   assert.deepEqual(texts('mail.html', '<!doctype html><html><p>Hello {{name}}, please sign in</p></html>'), []);
 });
+test('reads Swift, Kotlin, Java, Dart and PHP files', () => {
+  assert.deepEqual(texts('A.swift', 'Text("Please wait \\(name) now")\nText("Close the page") // Text("Not this one")\nlabel.text = "Search it"\nText(verbatim: "Not this one")\nlet a = NSLocalizedString("Not this one", comment: "")\nText("hint")\nalert.addButton(withTitle: "Cancel")'), ['Close the page', 'Search it', 'Cancel']);
+  assert.deepEqual(texts('A.kt', "val q = '\"'\nText(text = \"Close the page\")\nToast.makeText(context, \"Not saved yet\", 1)\nText(\"Hello $name there\")\nLog.d(\"Not this one\")\n@Preview\n@Composable\nfun P() { Text(\"Not this one\") }\nfun Q() { Text(\"Search\") }"), ['Close the page', 'Not saved yet', 'Search']);
+  assert.deepEqual(texts('a.dart', "Text('Close the page');\nText('hint'.tr());\nTextField(hintText: \"It's your name\");\nprint('Not this one');"), ['Close the page', "It's your name"]);
+  assert.deepEqual(texts('app/src/main/res/layout/a.xml', '<a android:text="Close the page" android:hint="@string/x" tools:text="Not this one" />\n<!-- <b android:text="Not this one" /> -->'), ['Close the page']);
+  assert.deepEqual(texts('app/src/main/res/values/a.xml', '<a android:text="Close the page" />'), []);
+  assert.deepEqual(texts('a.blade.php', '@section("title", "Not this one")\n@if ($a > 1 && f("(")) <b title="Your name">Save</b> @endif\n{{-- Not this one --}}{{ __("Not this one") }}{!! $x !!}<?php echo "Not this one"; ?>Please wait'), ['Your name', 'Save', 'Please wait']);
+  assert.deepEqual(texts('A.php', '<?php # it\'s\nreturn back()->with("success", "The page was saved");'), ['The page was saved']);
+});
+test('a default behind a translation is not a finding', () => {
+  assert.deepEqual(texts('a.tsx', '<b title={t("x") || "Your name"}>{t("y") ?? "Save"}{a || "Close"}</b>'), ['Close']);
+});
+
+const entries = catalog.map(([key]) => ({ key, source: 'l/en.json' }));
+function fix(path, code, wanted = 'Save', key = 'common.save', all = entries) {
+  const text = readTexts(path, code).find(({ text }) => text === wanted);
+  return rewrite(path, code, [{ from: text.from, key, source: 'l/en.json' }], all).text;
+}
+test('--fix asks for the key in the way of each file', () => {
+  const hook = 'import { useTranslation } from "x";\nconst A = () => {\n  const { t } = useTranslation();\n  return ';
+  assert.equal(fix('a.tsx', hook + '<b title={t("common.name")}> Save </b>;\n};'), hook + "<b title={t(\"common.name\")}> {t('common.save')} </b>;\n};");
+  assert.equal(fix('a.tsx', hook + '<b title="Save">{t("common.name")}</b>;\n};'), hook + "<b title={t('common.save')}>{t(\"common.name\")}</b>;\n};");
+  assert.equal(fix('a.tsx', hook + '<b>{a ? t("common.name") : "Save"}</b>;\n};'), hook + '<b>{a ? t("common.name") : t("common.save")}</b>;\n};');
+  assert.equal(fix('a.vue', "<template><b :a=\"$t('common.name')\" title=\"Save\">x</b></template>"), "<template><b :a=\"$t('common.name')\" :title=\"$t('common.save')\">x</b></template>");
+  assert.equal(fix('a.vue', "<template><b>{{ $t('common.name') }}</b>\n Save\n</template>"), "<template><b>{{ $t('common.name') }}</b>\n {{ $t('common.save') }}\n</template>");
+  assert.equal(fix('a.svelte', "<b title={$_('common.name')}>Save</b>"), "<b title={$_('common.name')}>{$_('common.save')}</b>");
+  assert.equal(fix('a.component.html', "{{ 'common.name' | translate }}<b aria-label=\"Save\">x</b>"), "{{ 'common.name' | translate }}<b [attr.aria-label]=\"'common.save' | translate\">x</b>");
+  assert.equal(fix('a.blade.php', "{{ __('en.common.name') }}<b title=\"Save\">x</b>"), "{{ __('en.common.name') }}<b title=\"{{ __('en.common.save') }}\">x</b>");
+  assert.equal(fix('app/src/main/res/menu/a.xml', '<a android:title="Save"/>', 'Save', 'save'), '<a android:title="@string/save"/>');
+  assert.equal(fix('A.java', 'a.setText(R.string.name); b.setText("Save");', 'Save', 'save'), 'a.setText(R.string.name); b.setText(R.string.save);');
+});
+test('--fix leaves a file alone when it is not certain', () => {
+  const same = (path, code, ...rest) => assert.equal(fix(path, code, ...rest), code);
+  same('a.tsx', 'export default () => <b>Save</b>;');
+  // The function is known in another component only.
+  same('a.tsx', 'const A = () => {\n  const { t } = useTranslation();\n  return t("common.name");\n};\nconst B = () => {\n  return <b>Save</b>;\n};');
+  same('a.tsx', 'const A = () => {\n  const t = useTranslations("common");\n  return <b title={t("name")}>Save</b>;\n};');
+  same('a.tsx', 'import { t } from "x";\nt("other.a"); t("other.b"); t("common.name");\nconst a = <b>Save</b>;');
+  same('A.swift', 'Text("Save")', 'Save', 'save');
+  same('A.kt', 'a = R.string.name; Text("Save")', 'Save', 'save');
+  // Two catalogs have the first key, and only one has the second.
+  same('a.tsx', 'import { t } from "x";\nt("common.name");\nconst a = <b>Save</b>;', 'Save', 'common.save', [...entries, { key: 'common.name', source: 'other/en.json' }]);
+});
 test('a comment hides a text', () => {
   assert.deepEqual(find('a.jsx', '<div>\n{/* dizelint-ignore */}\n<b>Save</b>\n<b>Close</b>\n</div>').map(({ line }) => line), [4]);
 });
@@ -75,7 +119,7 @@ function project(t, files) {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const write = (path, text) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), text); };
   for (const [path, text] of Object.entries(files)) write(path, text);
-  return { write, run: (file, ...args) => spawnSync(process.execPath, [file, ...args], { cwd: root, encoding: 'utf8', env: { ...process.env, npm_command: '', GITHUB_ACTIONS: '', GITHUB_WORKSPACE: root } }) };
+  return { write, read: path => readFileSync(join(root, path), 'utf8'), run: (file, ...args) => spawnSync(process.execPath, [file, ...args], { cwd: root, encoding: 'utf8', env: { ...process.env, npm_command: '', GITHUB_ACTIONS: '', GITHUB_WORKSPACE: root } }) };
 }
 const files = { 'l/en.json': '{"save":"Save","sign":"Please sign in"}', 'l/tr.json': '{"save":"Kaydet","sign":"Lütfen giriş yapın"}', 'src/a.jsx': '<div title={t("sign")}>\n<b>Save</b>\n<b>Could not sign in</b></div>' };
 
@@ -102,4 +146,14 @@ test('the rule reports only new texts, and only when it is chosen', t => {
   p.write('src/b.jsx', '<b>Sign in again</b>');
   const local = p.run(cli), remote = p.run(action);
   for (const { status, stdout } of [local, remote]) { assert.equal(status, 1); assert.match(stdout, /src\/b\.jsx/); assert.doesNotMatch(stdout, /src\/a\.jsx/); }
+});
+test('--fix changes the files and lists the rest', t => {
+  const p = project(t, { ...files, 'l/en.json': '{"save":"Save","sign":"Please sign in","open":"Open","state":"Open","a":"Close","b":"Close"}', 'l/tr.json': '{"save":"Kaydet","sign":"x","open":"Aç","state":"Açık","a":"Kapat","b":"Kapat"}', 'src/a.jsx': 'import { t } from "i18n";\r\nexport default () => <div title={t("sign")}>\r\n<b>Save</b><b>Open</b><b>Close</b>\r\n<b>Could not sign in</b></div>;\r\n' });
+  const result = p.run(cli, 'hardcoded', '--fix');
+  assert.equal(result.status, 0, result.stderr);
+  // "Open" is two different words in Turkish, so a person has to choose.
+  assert.equal(p.read('src/a.jsx'), 'import { t } from "i18n";\r\nexport default () => <div title={t("sign")}>\r\n<b>{t(\'save\')}</b><b>Open</b><b>{t(\'a\')}</b>\r\n<b>Could not sign in</b></div>;\r\n');
+  assert.match(result.stderr, /corrected 2 texts in 1 file/);
+  assert.match(result.stdout, /"Open" {2}→ open or state/);
+  assert.match(p.run(cli, 'hardcoded', '--fix').stderr, /nothing to correct/);
 });

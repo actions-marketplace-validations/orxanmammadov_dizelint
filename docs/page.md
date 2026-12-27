@@ -20,6 +20,8 @@ Download [index.html](../index.html), save it locally and open it in a recent br
 
 Choose **Open a folder**, or drop a folder or several files on the page. DizeLint pairs them by name, as described in [Check a whole folder](command-line.md#check-a-whole-folder), and shows a card for each language. The percentage is the share of source messages that have a translation without errors that differs from the source, apart from names and short labels. It does not judge the wording.
 
+**Scan the code** also lists texts that are [written in the code](command-line.md#find-texts-that-are-written-in-the-code). The page shows them, and the command line can correct them.
+
 Select a card to review that language. A dot marks changes that you have not downloaded. Files that a language lacks are listed as new, so you can write and download them. Undo works separately for each file. **Options** saves the findings of all languages as JSON, which can serve as a CLI baseline when the paths match. **Scan the code** compares an opened folder or GitHub project with its code. It lists keys that no source has and can remove unused extra keys in all languages. Every supported file type opens on the page. Edits keep the layout, quotes and comments of the file. A value that is code, or shared by several keys, has to be changed by hand, and so does a key that shares its line or value in a way that would change another one. **Apply all suggestions** corrects the variables of every language at once, and Undo takes that back. When several files changed, they are downloaded as one ZIP file with their folders.
 
 ### Compare two files

@@ -191,7 +191,7 @@ textarea {border: 1px solid var(--line); background: var(--paper)}
 .places {margin: 0; padding: 0; list-style: none}
 .places li {border-top: 1px solid var(--rule); padding: 9px 0}
 .places code {display: block; font-size: 14px}
-.places a, .places span {font-size: 15px}
+.places a, .places span {display: block; width: fit-content; font-size: 15px}
 textarea {display: block; resize: vertical; width: 100%; min-height: 66px; padding: 8px 12px; margin-top: 6px; font-size: 18px}
 #raw {min-height: 46vh; font: 14px/1.55 var(--mono)}
 
@@ -248,3 +248,4 @@ textarea {display: block; resize: vertical; width: 100%; min-height: 66px; paddi
   #action .row {flex-wrap: wrap}
   footer {flex-wrap: wrap}
 }
+.places span code {display: inline}

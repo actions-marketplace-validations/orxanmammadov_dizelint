@@ -11,7 +11,7 @@ dizelint
 dizelint init [FOLDER ...]
 dizelint accept
 dizelint unused [--remove]
-dizelint hardcoded
+dizelint hardcoded [--fix]
 
 dizelint [--syntax auto|simple|icu|laravel] [--only RULES] [--strict] [--locale TAG]
          [--format text|json|github|table|markdown] [--fix] [--prune] [--code FOLDER|FILE] [--keep PATTERN] [--outdated] [--since BRANCH|COMMIT] [--judge COMMAND] [--baseline REPORT.json]
@@ -132,7 +132,28 @@ No language file has these:
 
 People see these texts in one language, whatever they choose. The first list is quick to correct, because the text has a key and its translations already. Check that the key means the same in this place, as "Open" can be a button or a state.
 
-It reads the text between tags, attributes such as `title`, `alt`, `label`, `placeholder` and `aria-label`, and messages such as `alert('…')` and `toast.error('…')` in JavaScript, TypeScript, JSX, Vue, Svelte, Astro and Angular files. Other languages, such as PHP, Swift and Kotlin, are not read for this.
+It reads the text between tags, attributes such as `title`, `alt`, `label`, `placeholder` and `aria-label`, and messages such as `alert('…')` and `toast.error('…')`. It knows
+
+- JavaScript, TypeScript, JSX, Vue, Svelte, Astro and Angular
+- Laravel's Blade views, and messages such as `->with('success', '…')`
+- Android: Kotlin with Compose, Java, and the XML files of layouts, menus and preferences
+- Swift with SwiftUI, UIKit and AppKit. SwiftUI looks up `Text("Save")` by itself, so this counts only if no catalog has the key `Save`
+- Flutter: `Text('…')` and arguments such as `labelText` and `tooltip`
+
+A text with a value inside, such as `"Hello $name"`, is not reported in Swift, Kotlin, Dart and template strings.
+
+### Use the key that is there
+
+`dizelint hardcoded --fix` replaces a text with a call for its key:
+
+```diff
+-  <PasswordInput bind:value={password} placeholder="Password" />
++  <PasswordInput bind:value={password} placeholder={$t('password')} />
+```
+
+It copies the call from the same file, so it changes only files that translate other texts already, and only where that function is known. If several keys have the text, it chooses one only if they are the same in every language. In Android files it writes `@string/save` or `R.string.save`. Everything else stays in the list: Swift, Flutter and Astro files, texts without a key, and `t` with a namespace of its own, as in `useTranslations('cart')`. Commit first and review the difference, because the same word can mean something else in another place.
+
+### What is left out
 
 - Names such as "GitHub", code, addresses, tests, samples and documentation are left out. So are packages in which nothing is translated. They are named at the end, and `--code FOLDER` reads them.
 - A comment with `dizelint-ignore` in the same line or the line before hides a text. `--ignore "src/admin"` hides files.
