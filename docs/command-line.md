@@ -140,7 +140,7 @@ It reads the text between tags, attributes such as `title`, `alt`, `label`, `pla
 - Swift with SwiftUI, UIKit and AppKit. SwiftUI looks up `Text("Save")` by itself, so this counts only if no catalog has the key `Save`
 - Flutter: `Text('…')` and arguments such as `labelText` and `tooltip`
 
-A text with a value inside, such as `"Hello $name"`, is not reported in Swift, Kotlin, Dart and template strings.
+A value inside a text is shown as `{…}`: `"Hello $name"` is listed as `Hello {…}`, and it has a key if a catalog has `Hello {name}`, `Hello %s` or the like.
 
 ### Use the key that is there
 
@@ -151,7 +151,7 @@ A text with a value inside, such as `"Hello $name"`, is not reported in Swift, K
 +  <PasswordInput bind:value={password} placeholder={$t('password')} />
 ```
 
-It copies the call from the same file, so it changes only files that translate other texts already, and only where that function is known. If several keys have the text, it chooses one only if they are the same in every language. In Android files it writes `@string/save` or `R.string.save`. Everything else stays in the list: Swift, Flutter and Astro files, texts without a key, and `t` with a namespace of its own, as in `useTranslations('cart')`. Commit first and review the difference, because the same word can mean something else in another place.
+It copies the call from the same file, so it changes only files that translate other texts already, and only where that function is known. If several keys have the text, it chooses one only if they are the same in every language. In Android files it writes `@string/save` or `R.string.save`. In Flutter it knows `AppLocalizations.of(context)!.save`, `context.l10n.save`, `context.t.save` and `'save'.tr()`, needs a `context` in that place, and removes a `const` that no longer fits. In Swift it uses the keys of `Localizable`: `Text("save")` if the file writes keys like that, and `String(localized:)` or `NSLocalizedString` elsewhere. Everything else stays in the list: texts with a value inside, texts without a key, and `t` with a namespace of its own, as in `useTranslations('cart')`. Commit first and review the difference, because the same word can mean something else in another place.
 
 ### What is left out
 

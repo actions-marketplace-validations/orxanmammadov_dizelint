@@ -12,7 +12,7 @@ import { isStringCatalog } from '../lib/pairs.js';
 import { catalogPairs } from '../lib/xcstrings.js';
 import { decode, encode } from '../lib/encoding.js';
 import { hardcodedIssues, readCode, readHardcoded } from '../lib/code.js';
-import { rewrite } from '../lib/rewrite.js';
+import { correct } from '../lib/rewrite.js';
 import { describeUse } from '../lib/given.js';
 import { keeping, readSources } from '../lib/usage.js';
 import { question, readAnswer } from '../lib/meaning.js';
@@ -211,34 +211,19 @@ async function unused(pairs, values, config, read, encodings, own) {
 }
 
 // Ask for the key instead of the text, where that is certain. Returns the texts that are left.
-function fixHardcoded(texts, catalog, pairs, values, read, encodings) {
-  const entries = catalog.map(([key,, source]) => ({ key, source })), id = ({ key, source }) => source + '\0' + key;
-  // Several keys can have the same text. Any of them is fine if they are the same in all languages.
-  const translated = new Map(), several = new Set(texts.flatMap(({ entries }) => entries?.length > 1 ? entries.map(id) : []));
-  if (several.size) for (const pair of pairs) {
-    if (!isFile(pair.target)) continue;
-    try {
-      const [, node] = readPair(read(pair.source), read(pair.target), { format: formatOf(pair.source), locale: pair.locale ?? localeOf(pair.target), sourceLocale: localeOf(pair.source) }), label = pair.locale ?? localeOf(pair.target) ?? pair.target;
-      (function walk(node, path) {
-        if (node.items?.size) for (const [key, child] of node.items) walk(child, [...path, key]);
-        else { const own = id({ key: path.join('.'), source: pair.source }); if (several.has(own) && node.value) translated.set(own, { ...translated.get(own), [label]: node.value }); }
-      })(node, []);
-    } catch (error) { if (!(error instanceof CatalogError)) throw error; }
+function fixHardcoded(texts, catalog, pairs, read, encodings) {
+  const done = new Set(), translations = pairs.flatMap(pair => {
+    if (!isFile(pair.target)) return [];
+    const locale = pair.locale ?? localeOf(pair.target);
+    try { return [[pair.source, locale ?? pair.target, readPair(read(pair.source), read(pair.target), { format: formatOf(pair.source), locale, sourceLocale: localeOf(pair.source) })[1]]]; }
+    catch (error) { if (!(error instanceof CatalogError)) throw error; return []; }
+  });
+  const files = correct(texts, catalog, translations, read);
+  for (const { file, text, done: list } of files) {
+    writeFileSync(file, encode(text, encodings.get(file)));
+    for (const { text, key } of list) { done.add(text); console.error('DizeLint — ' + clean(text.file + ':' + text.line) + '  ' + JSON.stringify(clean(text.text)) + ' uses ' + clean(key) + ' now'); }
   }
-  const same = entry => JSON.stringify(Object.entries(translated.get(id(entry)) ?? {}).sort());
-  const common = ({ key }) => /^(?:common|general|global|action|button|app|ui)s?\b/i.test(key) ? 0 : 1;
-  const choose = list => list?.length && (list.length === 1 || new Set(list.map(same)).size === 1) ? [...list].sort((a, b) => common(a) - common(b) || a.key.length - b.key.length)[0] : undefined;
-  const byFile = new Map(), done = new Set();
-  for (const text of texts) if (choose(text.entries)) byFile.set(text.file, [...byFile.get(text.file) ?? [], text]);
-  let files = 0;
-  for (const [file, list] of byFile) {
-    const before = read(file), result = rewrite(file, before, list.map(text => ({ text, from: text.from, ...choose(text.entries) })), entries);
-    if (!result.done.length) continue;
-    writeFileSync(file, encode(result.text, encodings.get(file)));
-    files++;
-    for (const { text, key } of result.done) { done.add(text); console.error('DizeLint — ' + clean(text.file + ':' + text.line) + '  ' + JSON.stringify(clean(text.text)) + ' uses ' + clean(key) + ' now'); }
-  }
-  console.error('DizeLint — ' + (done.size ? 'corrected ' + done.size + (done.size === 1 ? ' text' : ' texts') + ' in ' + files + (files === 1 ? ' file' : ' files') + '. Look at each one before you commit, as a key can mean something else in another place' : 'nothing to correct automatically'));
+  console.error('DizeLint — ' + (done.size ? 'corrected ' + done.size + (done.size === 1 ? ' text' : ' texts') + ' in ' + files.length + (files.length === 1 ? ' file' : ' files') + '. Look at each one before you commit, as a key can mean something else in another place' : 'nothing to correct automatically'));
   return texts.filter(text => !done.has(text));
 }
 
@@ -252,9 +237,8 @@ function hardcoded(pairs, values, read, encodings, own) {
   const sources = readSources(new Set(pairs.map(pair => pair.source)), read);
   let { texts, left, files, catalog } = readHardcoded(values.code ?? ['.'], sources, { skip: [...pairs.flatMap(pair => [pair.source, pair.target]), ...own].filter(Boolean), every: !!values.code, ignored: ignoring(values.ignore) });
   if (!files) throw new Error('"hardcoded" found no code that it can read here');
-
-  if (values.fix) texts = fixHardcoded(texts, catalog, pairs, values, read, encodings);
-  if (values.format === 'json') console.log(JSON.stringify(texts.map(({ from: _, entries: __, ...text }) => text), null, 2));
+  if (values.fix) texts = fixHardcoded(texts, catalog, pairs, read, encodings);
+  if (values.format === 'json') console.log(JSON.stringify(texts.map(({ from: _, entries: __, filled: ___, ...text }) => text), null, 2));
   else {
     const count = new Set(texts.map(({ file }) => file)).size, known = texts.filter(({ keys }) => keys), fresh = texts.filter(({ keys }) => !keys);
     const show = ({ file, line, text, place, keys }) => console.log('  ' + clean(file + ':' + line) + '  ' + (place ? clean(place) + ' ' : '') + JSON.stringify(clean(text.length > 70 ? text.slice(0, 69) + '…' : text)) + (keys ? '  → ' + clean(keys.slice(0, 2).join(' or ')) + (keys.length > 2 ? ' or ' + (keys.length - 2) + ' more' : '') : ''));

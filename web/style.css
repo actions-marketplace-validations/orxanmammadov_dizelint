@@ -249,3 +249,4 @@ textarea {display: block; resize: vertical; width: 100%; min-height: 66px; paddi
   footer {flex-wrap: wrap}
 }
 .places span code {display: inline}
+.row + .places {margin-top: 16px}

@@ -10,6 +10,7 @@ import { decode, encode } from '../lib/encoding.js';
 import { fixAll } from '../lib/fix.js';
 import { findUnused, mostUnused } from '../lib/unused.js';
 import { catalogOf, indexHardcoded } from '../lib/hardcoded.js';
+import { correct } from '../lib/rewrite.js';
 import { indexCode, isCode, isSkipped, keeping, readSources } from '../lib/usage.js';
 import { parseConfig } from '../lib/config.js';
 import { zip } from '../lib/zip.js';
@@ -95,6 +96,11 @@ function open(title, content) {
 }
 
 const encodeFile = ({ text, encoding }) => { const data = encode(text, encoding); return typeof data === 'string' ? new TextEncoder().encode(data) : data; };
+// Keep the folders, so the files can be copied over the project.
+function downloadFiles(list, name) {
+  const inside = path => path.split(/[\\/]/).filter(part => part && part !== '.' && part !== '..').join('/');
+  download(name, new Blob(zip(list.map(file => [inside(file.name), new Uint8Array(encodeFile(file))]))));
+}
 function download(name, content) {
   const url = URL.createObjectURL(new Blob([content], { type: 'application/octet-stream' }));
   const link = document.createElement('a');
@@ -722,8 +728,18 @@ async function scanCode() {
       last = performance.now();
     }), repository);
     if (folder !== own) return;
-    const uses = index.finish([...sources.values()]);
-    own.code = { uses, missing: uses.undefinedKeys(trees), unfilled: uses.unfilledTexts(trees), unused: findAllUnused(trees, uses), hardcoded: written.finish().texts.sort((a, b) => !a.keys - !b.keys).map(({ file, line, text, keys }) => ({ file, issues: [{ path: [text], line, keys }] })) };
+    const uses = index.finish([...sources.values()]), catalog = catalogOf(trees), { texts } = written.finish(), code = new Map();
+    // Read the files again that may be corrected, and keep their encoding.
+    await prepare([...new Set(texts.filter(({ keys, filled }) => keys && !filled).map(({ file }) => file))].map(path => async () => {
+      try { code.set(path, decode(await found.get(path).arrayBuffer())); } catch (error) { if (error instanceof GitHubError) throw error; /* another encoding */ }
+    }), repository);
+    if (folder !== own) return;
+    const translations = pairs.flatMap(pair => {
+      try { return [[pair.source.name, optionsFor(pair).locale ?? pair.target.name, readPair(pair.source.text, pair.target.text, optionsFor(pair))[1]]]; } catch { return []; }
+    });
+    const corrected = correct(texts.filter(({ file }) => code.has(file)), catalog, translations, path => code.get(path).text);
+    own.corrected = corrected.map(({ file, text, done }) => ({ name: file, text, encoding: code.get(file).encoding, count: done.length }));
+    own.code = { uses, missing: uses.undefinedKeys(trees), unfilled: uses.unfilledTexts(trees), unused: findAllUnused(trees, uses), hardcoded: texts.sort((a, b) => !a.keys - !b.keys).map(({ file, line, text, keys }) => ({ file, issues: [{ path: [text], line, keys }] })) };
     render();
     toast('');
   } catch (error) { toast(error instanceof GitHubError ? explain(error) : error.message); }
@@ -888,11 +904,12 @@ function renderCode() {
 }
 
 function showPlaces(name, list) {
-  const { repository } = folder;
-  open(t(name + 'Title'), '<p>' + t(name + 'About') + '</p><ul class="places">' + list.flatMap(({ file, issues }) => issues.map(issue => {
+  const { repository } = folder, corrected = name === 'hard' ? folder.corrected : [], count = corrected.reduce((sum, file) => sum + file.count, 0);
+  open(t(name + 'Title'), '<p>' + t(name + 'About') + '</p>' + (count ? '<p>' + t('hardFixAbout') + '</p><div class="row"><button class="primary" id="hardFix">' + t('hardFix') + ' (' + count + ')</button></div>' : '') + '<ul class="places">' + list.flatMap(({ file, issues }) => issues.map(issue => {
     const place = esc(file + ':' + issue.line);
     return '<li><code>' + esc(issue.path.join('.')) + '</code>' + (issue.missing ? '<span>' + t('gapsNeeds') + ' <code>' + esc(issue.missing.join(' ')) + '</code></span>' : '') + (issue.keys ? '<span>' + t('hardKey') + ' <code>' + esc(issue.keys[0]) + '</code></span>' : '') + (repository ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(linkTo(repository, 'blob', file, issue.line)) + '">' + place + '</a>' : '<span>' + place + '</span>') + '</li>';
   })).join('') + '</ul>');
+  if (count) $('hardFix').onclick = () => downloadFiles(corrected, 'dizelint-code.zip');
 }
 
 // Where may the code use this key, or a key inside it?
@@ -1085,9 +1102,7 @@ const saveReport = () => download('dizelint-report.json', JSON.stringify(pairs.f
 $('download').onclick = () => {
   const changed = changedFiles();
   if (changed.length > 1) {
-    // Keep the folders, so the files can be copied over the project.
-    const inside = path => path.split(/[\\/]/).filter(part => part && part !== '.' && part !== '..').join('/');
-    download('dizelint-changes.zip', new Blob(zip(changed.map(file => [inside(file.name), new Uint8Array(encodeFile(file))]))));
+    downloadFiles(changed, 'dizelint-changes.zip');
     for (const file of changed) file.saved = file.text;
     return render();
   }

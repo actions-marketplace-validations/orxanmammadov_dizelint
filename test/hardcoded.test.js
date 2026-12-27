@@ -51,8 +51,8 @@ test('reads Vue, Svelte, Astro and Angular files', () => {
   assert.deepEqual(texts('mail.html', '<!doctype html><html><p>Hello {{name}}, please sign in</p></html>'), []);
 });
 test('reads Swift, Kotlin, Java, Dart and PHP files', () => {
-  assert.deepEqual(texts('A.swift', 'Text("Please wait \\(name) now")\nText("Close the page") // Text("Not this one")\nlabel.text = "Search it"\nText(verbatim: "Not this one")\nlet a = NSLocalizedString("Not this one", comment: "")\nText("hint")\nalert.addButton(withTitle: "Cancel")'), ['Close the page', 'Search it', 'Cancel']);
-  assert.deepEqual(texts('A.kt', "val q = '\"'\nText(text = \"Close the page\")\nToast.makeText(context, \"Not saved yet\", 1)\nText(\"Hello $name there\")\nLog.d(\"Not this one\")\n@Preview\n@Composable\nfun P() { Text(\"Not this one\") }\nfun Q() { Text(\"Search\") }"), ['Close the page', 'Not saved yet', 'Search']);
+  assert.deepEqual(texts('A.swift', 'Text("Close the page") // Text("Not this one")\nlabel.text = "Search it"\nText(verbatim: "Not this one")\nlet a = NSLocalizedString("Not this one", comment: "")\nText("hint")\nalert.addButton(withTitle: "Cancel")'), ['Close the page', 'Search it', 'Cancel']);
+  assert.deepEqual(texts('A.kt', "val q = '\"'\nText(text = \"Close the page\")\nToast.makeText(context, \"Not saved yet\", 1)\nLog.d(\"Not this one\")\n@Preview\n@Composable\nfun P() { Text(\"Not this one\") }\nfun Q() { Text(\"Search\") }"), ['Close the page', 'Not saved yet', 'Search']);
   assert.deepEqual(texts('a.dart', "Text('Close the page');\nText('hint'.tr());\nTextField(hintText: \"It's your name\");\nprint('Not this one');"), ['Close the page', "It's your name"]);
   assert.deepEqual(texts('app/src/main/res/layout/a.xml', '<a android:text="Close the page" android:hint="@string/x" tools:text="Not this one" />\n<!-- <b android:text="Not this one" /> -->'), ['Close the page']);
   assert.deepEqual(texts('app/src/main/res/values/a.xml', '<a android:text="Close the page" />'), []);
@@ -88,7 +88,9 @@ test('--fix leaves a file alone when it is not certain', () => {
   same('a.tsx', 'const A = () => {\n  const { t } = useTranslation();\n  return t("common.name");\n};\nconst B = () => {\n  return <b>Save</b>;\n};');
   same('a.tsx', 'const A = () => {\n  const t = useTranslations("common");\n  return <b title={t("name")}>Save</b>;\n};');
   same('a.tsx', 'import { t } from "x";\nt("other.a"); t("other.b"); t("common.name");\nconst a = <b>Save</b>;');
+  // Nothing shows that this file has keys in its texts, or how it asks for them.
   same('A.swift', 'Text("Save")', 'Save', 'save');
+  same('a.dart', "Text('Save');", 'Save', 'save');
   same('A.kt', 'a = R.string.name; Text("Save")', 'Save', 'save');
   // Two catalogs have the first key, and only one has the second.
   same('a.tsx', 'import { t } from "x";\nt("common.name");\nconst a = <b>Save</b>;', 'Save', 'common.save', [...entries, { key: 'common.name', source: 'other/en.json' }]);
@@ -146,6 +148,44 @@ test('the rule reports only new texts, and only when it is chosen', t => {
   p.write('src/b.jsx', '<b>Sign in again</b>');
   const local = p.run(cli), remote = p.run(action);
   for (const { status, stdout } of [local, remote]) { assert.equal(status, 1); assert.match(stdout, /src\/b\.jsx/); assert.doesNotMatch(stdout, /src\/a\.jsx/); }
+});
+test('--fix knows Astro, Flutter and Swift', () => {
+  assert.equal(fix('a.astro', '---\nimport { t } from "x";\n---\n<b title={t("common.name")}>Save</b>'), '---\nimport { t } from "x";\n---\n<b title={t("common.name")}>{t(\'common.save\')}</b>');
+  const names = ['save', 'name'].map(key => ({ key, source: 'l/en.json' })), dart = code => fix('a.dart', code, 'Save', 'save', names);
+  const widget = body => 'class A extends StatelessWidget {\n  Widget build(BuildContext context) {\n    ' + body + '\n  }\n}\n';
+  for (const way of ['AppLocalizations.of(context)!.', 'context.t.', 'context.l10n.'])
+    assert.equal(dart(widget('final a = ' + way + "name;\n    return const Column(children: const [Text('Save'), Text(' ')]);")), widget('final a = ' + way + 'name;\n    return Column(children: [Text(' + way + "save), Text(' ')]);"));
+  assert.equal(dart("a = 'name'.tr();\nb = Text('Save');"), "a = 'name'.tr();\nb = Text('save'.tr());");
+  // "const" of a neighbour stays.
+  assert.equal(dart(widget("return Column(children: [Text(context.t.name), const Text(' '), const Text('Save')]);")), widget("return Column(children: [Text(context.t.name), const Text(' '), Text(context.t.save)]);"));
+  const same = code => assert.equal(dart(code), code);
+  // No context in this function, in this field and in a constant.
+  same(widget('return Text(context.t.name);') + "String f() { return g(label: 'Save'); }\n");
+  same("class B extends StatelessWidget {\n  final a = Text('Save');\n  Widget build(BuildContext context) => Text(context.t.name);\n}");
+  same(widget("const a = Text('Save');\n    return Text(context.t.name);"));
+  const apple = ['save', 'user.name'].map(key => ({ key, source: 'a/en.lproj/Localizable.strings' })), swift = (code, all = apple) => fix('A.swift', code, 'Save', 'save', all.map(entry => ({ ...entry })));
+  const run = (code, source = 'a/en.lproj/Localizable.strings') => { const text = readTexts('A.swift', code).find(({ text }) => text === 'Save'); return rewrite('A.swift', code, [{ from: text.from, key: 'save', source }], apple).text; };
+  assert.equal(run('Text("user.name")\nButton("Save") { }'), 'Text("user.name")\nButton("save") { }');
+  assert.equal(run('a = String(localized: "user.name")\nb.addButton(withTitle: "Save")'), 'a = String(localized: "user.name")\nb.addButton(withTitle: String(localized: "save"))');
+  assert.equal(run('a = NSLocalizedString("user.name", comment: "Name")\nb.text = "Save"'), 'a = NSLocalizedString("user.name", comment: "Name")\nb.text = NSLocalizedString("save", comment: "")');
+  assert.equal(run('Text("user.name")\nButton("Save") { }', 'a/en.lproj/Other.strings'), 'Text("user.name")\nButton("Save") { }');
+});
+test('a text with a value inside', () => {
+  const values = [...catalog, ['hello', 'Hello {name}, welcome'], ['Sent to %@ now', 'Sent to %@ now', 'a/en.lproj/Localizable.strings'], ['printf', 'Please wait %1$s now']];
+  const read = (path, code) => { const index = indexHardcoded(values); index.add('vocabulary.tsx', 't("hint")'); index.add(path, code); return index.finish({ every: true }).texts.map(({ text, keys }) => text + (keys ? ' = ' + keys : '')); };
+  assert.deepEqual(read('a.tsx', 'const a = <b title={`Hello ${f({ a: "}" })}, welcome`}>x</b>; toast.error(`Please wait ${n} now`); toast.error(`${a}px ${b}`); toast.error(`https://a.b/${c} please wait`);'), ['Hello {…}, welcome = hello', 'Please wait {…} now = printf']);
+  assert.deepEqual(read('a.dart', "Text('Hello ${a['b']}, welcome');\nText('$name');\nText('Costs \\$5 please wait');"), ['Hello {…}, welcome = hello', 'Costs $5 please wait']);
+  assert.deepEqual(read('A.kt', 'Text("Please wait $name now")'), ['Please wait {…} now = printf']);
+  // SwiftUI looks this one up by itself, with "%@" for the value.
+  assert.deepEqual(read('A.swift', 'Text("Sent to \\(name) now")\nText("Please wait \\(f("a")) now")'), ['Please wait {…} now = printf']);
+  assert.deepEqual(read('A.php', '<?php\nreturn back()->with("success", "Please wait {$a->b} now");'), ['Please wait {…} now = printf']);
+});
+test('--fix leaves texts with a value to a person', t => {
+  const code = 'import { t } from "x";\nt("save");\nexport default () => <b title={`Error: ${e}`}>{t("save")}</b>;\n';
+  const p = project(t, { ...files, 'l/en.json': '{"save":"Save","bad":"Error: {error}"}', 'l/tr.json': '{"save":"Kaydet","bad":"Hata: {error}"}', 'src/a.jsx': code });
+  const result = p.run(cli, 'hardcoded', '--fix');
+  assert.match(result.stdout, /Error: \{…\}" {2}→ bad/);
+  assert.equal(p.read('src/a.jsx'), code);
 });
 test('--fix changes the files and lists the rest', t => {
   const p = project(t, { ...files, 'l/en.json': '{"save":"Save","sign":"Please sign in","open":"Open","state":"Open","a":"Close","b":"Close"}', 'l/tr.json': '{"save":"Kaydet","sign":"x","open":"Aç","state":"Açık","a":"Kapat","b":"Kapat"}', 'src/a.jsx': 'import { t } from "i18n";\r\nexport default () => <div title={t("sign")}>\r\n<b>Save</b><b>Open</b><b>Close</b>\r\n<b>Could not sign in</b></div>;\r\n' });
