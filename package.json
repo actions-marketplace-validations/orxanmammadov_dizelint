@@ -1,6 +1,6 @@
 {
   "name": "dizelint",
-  "version": "0.32.0",
+  "version": "0.33.0",
   "description": "Linter for translation files. Finds broken variables, outdated texts, missing plurals and unused keys in JSON, ARB, Android, iOS, PHP and YAML.",
   "homepage": "https://orxanmammadov.github.io/dizelint/",
   "bugs": "https://github.com/orxanmammadov/dizelint/issues",

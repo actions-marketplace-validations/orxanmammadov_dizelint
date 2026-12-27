@@ -18,7 +18,7 @@ test('accepts the ways languages write the same number', () => {
     ['Rotate 90°', 'چرخش ۹۰ درجه'], ['Rotate 90°', '९० डिग्री घुमाएँ'], ['Rotate 90°', '旋转９０度'], ['At 6 p.m. sharp', 'Um 18 Uhr'], ['Wait 60 minutes', '1 saat bekle'],
     ['At most 25 megapixels', '不得超过 2500 万像素'], ['32 bits (16.7M colors)', '32 位（1670 万色）'], ['Since 21st July 2025', 'Alates 21.07.25'], ['In the year 2026', 'ในปี 2569'],
     ['Use {0} of 5 files', '{1} von 5 Dateien'], ['Row %1 of %2 cells', '%2 hücreden %1'], ['Read <2>the 5 rules</2>', '<3>5 kuralı</3> oku'], ['See https://a.b/1 for 3 tips', 'https://a.b/2 adresinde 3 ipucu'],
-    ['Enter a port (e.g. 8080)', 'Bir port gir (örn. 3000)'], ['Two files and 3 folders', '2 dosya ve 3 klasör'], ['Runs 24/7 for you', '365 gün çalışır'], ['Your 5 items', 'Öğelerin'], ['The 85th percentile (five stays)', 'P85: n ≥ 5']
+    ['Enter a port (e.g. 8080)', 'Bir port gir (örn. 3000)'], ['Two files and 3 folders', '2 dosya ve 3 klasör'], ['Runs 24/7 for you', '365 gün çalışır'], ['Your 5 items', 'Öğelerin'], ['nplurals=2; plural=(n != 1);', 'nplurals=1; plural=0;'], ['The 85th percentile (five stays)', 'P85: n ≥ 5']
   ]) assert.equal(found(source, target), null, source + ' / ' + target);
 });
 test('reports it as a warning, and leaves plural forms alone', () => {

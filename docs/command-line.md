@@ -56,6 +56,7 @@ With one folder per language, a file that a language lacks entirely is reported 
 | `extra` | Target-only keys, reported as warnings |
 | `tag` | Lost, added or unclosed markup such as `<b>` or `<0>`, reported as warnings |
 | `number` | Another number than in the source, as in "8 characters" and "6 karakter", reported as a warning |
+| `opposite` | Two English texts such as "Show" and "Hide" with the same translation, reported as a warning |
 | `plural` | A plural form the target language needs, such as Polish `_many`, reported as warnings |
 | `untranslated` | Text that still equals the source, reported as a warning |
 | `outdated` | Translations of a source text that changed later, reported as warnings. Only with `--outdated` |
@@ -206,6 +207,8 @@ Catalogs with one key per plural form (`day_one`, `day_other`, or nested `one` a
 ## Text left in the source language
 
 `number` compares the numbers of a text and its translation. `65,535` and `65 535`, `6 p.m.` and `18:00`, `60 minutes` and `1 hour` or `90` and `۹۰` count as equal. A number that is only missing is not reported, because it may be written as a word. Plural forms, ICU messages and texts with an example ("e.g. 8080") are left out. If a difference is intended, add it to the [known findings](#set-up-a-project) with `accept`.
+
+`opposite` looks for texts in one file that differ only in a word and its opposite, such as "enabled" and "disabled" or "before" and "after". Both are reported, because either can be the wrong one. It needs English originals. "Download" and "upload" are left out, because some languages have one word for both.
 
 `untranslated` reports a translation that equals its source when it contains at least two ordinary lowercase words, such as "Forgot your password?". Names and short labels such as "Email", "QR Code" or "Save changes" can be the same on purpose and are not reported. The rule needs to know both languages and skips variants of one language, such as `en` and `en-GB`.
 

@@ -56,6 +56,7 @@ It also runs in [GitLab CI and as a pre-commit hook](https://github.com/orxanmam
 | --- | --- |
 | Variables | `Hi {name}` was translated as `Selam {ad}`, so users see `{ad}` |
 | Numbers | "At least 8 characters" became "at least 6" in one language |
+| Opposites | "Hotkeys enabled" and "Hotkeys disabled" have the same translation |
 | Message syntax | An ICU plural or a tag that is never closed |
 | Plural forms | Polish needs `few` and `many`, which English does not have |
 | Missing texts | Keys that a language lacks, or that are still in English |

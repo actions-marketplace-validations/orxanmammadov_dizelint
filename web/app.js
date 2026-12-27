@@ -414,7 +414,7 @@ function renderLanguages() {
     group.copies += pair.result.issues.filter(i => i.code === 'untranslated').length;
     group.old += pair.result.issues.filter(i => i.code === 'outdated').length;
     group.numbers += pair.result.issues.filter(i => i.code === 'number').length;
-    group.others += pair.result.issues.filter(i => ['tag', 'plural'].includes(i.code)).length;
+    group.others += pair.result.issues.filter(i => ['tag', 'plural', 'opposite'].includes(i.code)).length;
     group.unreadable ||= !!pair.error;
     group.changed ||= pair.target.text !== pair.target.saved;
   }
@@ -967,6 +967,7 @@ function explanation(issue) {
     if (missing.length) return [say('say_' + kind + '_missing', { missing: list(missing) }), say('why_' + kind + '_missing', { missing: list(missing) })];
     return [say('say_' + kind + '_extra', { found: list(unexpected) }), say('why_' + kind + '_extra', { found: list(unexpected) })];
   }
+  if (issue.code === 'opposite') return [say('say_opposite', { own: esc(issue.own), other: esc(issue.opposite) }), say('why_opposite')];
   if (issue.code === 'number') return [say('say_number', { missing: list(missing), found: list(unexpected) }), say('why_number')];
   if (issue.code === 'icu') return [say('say_icu', { side: t(issue.side ?? 'target') }), say('why_icu') + ' ' + code(issue.detail)];
   if (issue.code === 'type') return [say('say_type'), say('why_type', { expected: code(issue.sourceType), found: code(issue.targetType) })];
