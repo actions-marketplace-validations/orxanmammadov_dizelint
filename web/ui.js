@@ -17,7 +17,7 @@ const paths = {
   blank:'M3 5h18v14H3z M8 15h8', extra:'M4 4h16v16H4z M8 12h8',
   type:'m9 6-6 6 6 6m6-12 6 6-6 6', icu:'M12 3 2 21h20ZM12 10v4M12 17h.01',
   tag:'m8 6-6 6 6 6M16 6l6 6-6 6M14 4l-4 16', plural:'M4 4h11v11H4z M9 19h11V8',
-  untranslated:'M8 8h12v12H8z M4 16V4h12',
+  untranslated:'M8 8h12v12H8z M4 16V4h12', duplicate:'M4 5h16v5H4z M4 14h16v5H4z',
   bolt:'M13 2 4 14h7l-1 8 10-13h-8Z', trash:'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15 M10 10v7m4-7v7'
 };
 export function icon(key, size = 17) {

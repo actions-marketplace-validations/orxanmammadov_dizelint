@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { check, CatalogError, countMessages, emptyCatalog, formatOf, localeOf, rules, syntaxes } from '../lib/check.js';
+import { check, CatalogError, countMessages, emptyCatalog, formatOf, localeOf, repeats, rules, syntaxes } from '../lib/check.js';
 import { absentFile, discover } from '../lib/discover.js';
-import { edit } from '../lib/edit.js';
+import { fixAll } from '../lib/fix.js';
 import { summarize, toMarkdown, toTable } from '../lib/summary.js';
 import { ignoring, parseConfig } from '../lib/config.js';
 
 const help = [
-  'dizelint [options] SOURCE TARGET [TARGET2 ...]    JSON, PHP or YAML files',
+  'dizelint [options] SOURCE TARGET [TARGET2 ...]    JSON, ARB, JS, TS, PHP or YAML files',
   'dizelint [options] FOLDER [FOLDER2 ...]',
   '  --source-language TAG        Language to compare with in folders (default en)',
   '  --ignore PATTERN             Skip paths in folders, repeatable (* and ** allowed)',
@@ -18,7 +18,7 @@ const help = [
   '  --only RULE[,RULE...]        Filter by ' + rules.join(', '),
   '  --baseline REPORT.json       Ignore findings in a previous JSON report',
   '  --format text|json|github|table|markdown  Findings, or a table of languages (default text)',
-  '  --fix                        Correct renamed variables in JSON and ARB translations',
+  '  --fix                        Correct renamed variables in translations',
   '  --strict                     Fail on warnings too',
   '  -h, --help                   Show help',
   'Exit 0 = clean or warnings only, 1 = findings, 2 = input/usage error.'
@@ -42,7 +42,7 @@ function describe(issue) {
   if (issue.code === 'plural') return 'this language also needs the "' + issue.category + '" form';
   if (issue.code === 'type') return 'expected ' + issue.sourceType + ', found ' + issue.targetType;
   if (issue.code === 'icu') return issue.side + ' — ' + issue.detail;
-  return { blank: 'empty translation', untranslated: 'same text as the source', missing: 'key absent from target', extra: 'key absent from source' }[issue.code];
+  return { duplicate: 'key appears twice, the text on line ' + issue.firstLine + ' is lost', blank: 'empty translation', untranslated: 'same text as the source', missing: 'key absent from target', extra: 'key absent from source' }[issue.code];
 }
 
 // Line numbers move when an unrelated key is added. Keep the actual token
@@ -72,17 +72,6 @@ function formatFor(source, target) {
   const format = formatOf(source);
   if (format !== formatOf(target)) throw new Error('Cannot compare ' + source + ' with ' + target + ', the formats differ');
   return format;
-}
-
-// A suggestion replaces the only unknown variable with the only missing one.
-function fixAll(text, issues) {
-  let count = 0;
-  for (const issue of issues) {
-    if (issue.suggestion === undefined) continue;
-    text = edit(text, issue.path, issue.suggestion);
-    count++;
-  }
-  return { text, count };
 }
 
 function isFolder(path) {
@@ -139,7 +128,7 @@ function run() {
   if (values.locale !== undefined && localeOf(values.locale) === undefined) throw new Error('Unknown locale ' + values.locale);
   const pairs = findPairs(paths, values);
   const previous = values.baseline === undefined ? new Set() : baseline(read(values.baseline));
-  const reports = [], entries = [], problems = new Set();
+  const reports = [], entries = [], problems = new Set(), seen = new Set();
   let fixed = 0;
   let failed = false, base, loaded;
   for (const { source, target, locale, absent } of pairs) {
@@ -151,8 +140,8 @@ function run() {
       const wanted = found => found.filter(i => selected.includes(i.code) && !previous.has(identity(source, target, i)));
       const text = absent ? emptyCatalog[options.format] : read(target);
       let result = check(base, text, options);
-      if (values.fix && !absent && ['json', 'arb'].includes(options.format)) {
-        const { text: corrected, count } = fixAll(text, wanted(result.issues));
+      if (values.fix && !absent) {
+        const { text: corrected, count } = fixAll(base, text, options, wanted);
         if (count) {
           result = check(base, corrected, options);
           writeFileSync(target, corrected);
@@ -161,7 +150,8 @@ function run() {
         }
       }
       entries.push({ label: locale ?? localeOf(target) ?? target, result });
-      const issues = wanted(absent ? [absentFile] : result.issues);
+      // A key repeated in the source is one finding, not one per language.
+      const issues = wanted(absent ? [absentFile] : result.issues).filter(i => !repeats(seen, source, i));
       if (issues.some(i => values.strict || i.severity === 'error')) failed = true;
       reports.push({ source, target, checked: result.checked, issues });
     } catch (e) {

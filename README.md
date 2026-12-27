@@ -2,7 +2,7 @@
 
 [**Download the offline app**](https://github.com/orxanmammadov/dizelint/raw/refs/heads/main/index.html) · [Türkçe](README.tr.md) · [Contributing](CONTRIBUTING.md)
 
-Find broken variables and missing keys in translated JSON, Flutter ARB, PHP and YAML files before a release. Review suggested JSON edits in your browser, or check a set of catalogs in CI. Both use the same JavaScript engine.
+Find broken variables and missing keys in translated JSON, JavaScript, TypeScript, Flutter ARB, PHP and YAML files before a release. Review suggested JSON edits in your browser, or check a set of catalogs in CI. Both use the same JavaScript engine.
 
 For example, translating `{{city}}` as `{{şehir}}` breaks the connection to the application. Moving a percent sign from `{percent}%` to `%{percent}` is fine. DizeLint flags the first change and accepts the second.
 
@@ -16,7 +16,7 @@ Download [index.html](index.html), save it locally and open it in a recent brows
 
 Choose **Open folder**, or drop a folder or several JSON or ARB files on the page. DizeLint pairs them by name, as described in [Check a whole folder](#check-a-whole-folder), and shows a card for each language. The percentage is the share of source messages that have a translation without errors that differs from the source, apart from names and short labels. It does not judge the wording.
 
-Select a card to review that language. A dot marks changes that you have not downloaded. Files that a language lacks are listed as new, so you can write and download them. Undo works separately for each file. **Report** covers all languages and can serve as a CLI baseline when the paths match. PHP and YAML files are checked by the CLI and the action only.
+Select a card to review that language. A dot marks changes that you have not downloaded. Files that a language lacks are listed as new, so you can write and download them. Undo works separately for each file. **Report** covers all languages and can serve as a CLI baseline when the paths match. JavaScript, TypeScript, PHP and YAML files are checked by the CLI and the action only.
 
 ### Compare two files
 
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: orxanmammadov/dizelint@v0.10.0
+      - uses: orxanmammadov/dizelint@v0.11.0
         with:
           source: locales/en.json
           targets: |
@@ -96,14 +96,15 @@ dizelint [options] [--source-language TAG] [--ignore PATTERN] FOLDER [MORE_FOLDE
 
 `dizelint locales` finds the English catalogs below `locales` and compares each with its translations. It recognizes
 
-- one file per language, `en.json` and `tr.json`, also `app_en.json` and `app_tr.json`
+- one file per language, `en.json` and `tr.json`, also `app_en.json` and `app_tr.json`, or `enUS.ts` and `trTR.ts`
 - one folder per language, `en/common.json` and `tr/common.json`, at any depth
 - a language inside the file name, `en.common.json` or `messages.en.json`
 
-With one folder per language, a file that a language lacks entirely is reported as one `missing` finding. Use `--source-language de` when the reference is not English. Hidden folders, `node_modules` and symbolic links are skipped. Composer's `vendor` folder is skipped too, while Laravel's `lang/vendor` is checked. Files with an unknown language code and PHP files without an array are named on standard error. Only translations with findings are listed, followed by a total. A folder without any pair is an error, so a wrong path cannot pass unnoticed.
+With one folder per language, a file that a language lacks entirely is reported as one `missing` finding. Use `--source-language de` when the reference is not English. Hidden folders, `node_modules` and symbolic links are skipped. Composer's `vendor` folder is skipped too, while Laravel's `lang/vendor` is checked. Files with an unknown language code and PHP or JavaScript files that hold no catalog are named on standard error. Only translations with findings are listed, followed by a total. A folder without any pair is an error, so a wrong path cannot pass unnoticed.
 
 | Rule | Checks |
 | --- | --- |
+| `duplicate` | A key written twice, so its first text is lost. A warning if both texts are equal |
 | `placeholder` | Lost, added or renamed variables and changed ICU selectors |
 | `icu` | Invalid ICU syntax on either side of a compared message |
 | `missing` | Absent source keys in the translation |
@@ -114,11 +115,11 @@ With one folder per language, a file that a language lacks entirely is reported 
 | `plural` | A plural form the target language needs, such as Polish `_many`, reported as warnings |
 | `untranslated` | Text that still equals the source, reported as a warning |
 
-Use `--only placeholder,icu` for incomplete locales. An unreadable catalog does not stop the others from being checked, and the exit code is still 2. Exit codes are **0** for a pass, **1** for findings that fail the check and **2** for bad arguments, unreadable files, duplicate keys or invalid input. Warnings fail only with `--strict`. GitHub annotations point at the target key or the nearest existing parent for a missing key. Source ICU errors point at the source.
+Use `--only placeholder,icu` for incomplete locales. An unreadable catalog does not stop the others from being checked, and the exit code is still 2. Exit codes are **0** for a pass, **1** for findings that fail the check and **2** for bad arguments, unreadable files or invalid input. Warnings fail only with `--strict`. GitHub annotations point at the target key or the nearest existing parent for a missing key. Source ICU errors point at the source.
 
 ### Correct renamed variables
 
-`dizelint locales --fix` replaces a variable when a message lacks exactly one and has exactly one unknown, for example `{şehir}` instead of `{city}`. Only that part of the JSON file changes. Findings hidden by `--only` or a baseline stay untouched. Everything else needs a translator and is still reported. PHP and YAML files are not changed. Commit your work first and review the difference.
+`dizelint locales --fix` replaces a variable when a message lacks exactly one and has exactly one unknown, for example `{şehir}` instead of `{city}`. Only the variable changes. Quotes, comments and layout stay as they are. Findings hidden by `--only` or a baseline stay untouched. Everything else needs a translator and is still reported. It works for every file type. Commit your work first and review the difference.
 
 ### Compare languages
 
@@ -140,6 +141,10 @@ Catalogs with one key per plural form (`day_one`, `day_other`, or nested `one` a
 `untranslated` reports a translation that equals its source when it contains at least two ordinary lowercase words, such as "Forgot your password?". Names and short labels such as "Email", "QR Code" or "Save changes" can be the same on purpose and are not reported. The rule needs to know both languages and skips variants of one language, such as `en` and `en-GB`.
 
 The language comes from the file name or its folder, for example `tr.json`, `messages.az.json` or `locales/pt_BR/common.json`. Set `--locale` when the path does not say it.
+
+### JavaScript and TypeScript files
+
+Files such as `locales/en.ts` that contain `export default { … }`, `module.exports = { … }` or a single exported object are read as data. DizeLint never runs them. Types, comments, constants from the same file, spreads, joined strings and `defineX({ … })` are understood. A value that needs JavaScript to compute, such as a function, an import or a template with `${…}`, only has to exist. If an object spreads something from another file, its missing and extra keys are not reported.
 
 ### PHP language files
 
@@ -202,7 +207,7 @@ const result = check('{"greeting":"Hi {name}"}', '{"greeting":"Selam {ad}"}');
 console.log(result.issues[0].suggestion); // Selam {name}
 ```
 
-Pass `{ format: 'arb' }`, `{ format: 'php' }` or `{ format: 'yaml' }` as the third argument for other files. Inputs are UTF-8 JSON or ARB objects, PHP arrays or YAML mappings, nested up to 100 levels. Each issue includes a typed path, a JSON Pointer and one-based line numbers. The checked count tracks source leaves, counting a type mismatch once and skipping that subtree. Extra subtrees yield one warning each.
+Pass `{ format: 'arb' }`, `{ format: 'js' }`, `{ format: 'php' }` or `{ format: 'yaml' }` as the third argument for other files. Inputs are UTF-8 JSON or ARB objects, PHP arrays or YAML mappings, nested up to 100 levels. Each issue includes a typed path, a JSON Pointer and one-based line numbers. The checked count tracks source leaves, counting a type mismatch once and skipping that subtree. Extra subtrees yield one warning each.
 
 ## Scope and trade-offs
 

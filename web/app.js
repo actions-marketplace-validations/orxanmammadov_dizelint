@@ -433,7 +433,8 @@ function detail() {
   if (['placeholder', 'tag'].includes(issue.code) && !suggestion) {
     if (issue.missing.length) message += t('expected') + ' <code>' + esc(issue.missing.join(', ')) + '</code> ';
     if (issue.unexpected.length) message += t('found') + ' <code>' + esc(issue.unexpected.join(', ')) + '</code>';
-  } else if (issue.code === 'untranslated') message = t('sameText');
+  } else if (issue.code === 'duplicate') message = t('repeated') + ' ' + t('line') + ' ' + issue.firstLine;
+  else if (issue.code === 'untranslated') message = t('sameText');
   else if (issue.code === 'icu') message = t(side) + ' · ' + esc(issue.detail);
   else if (issue.code === 'type') message = t('expected') + ' <code>' + issue.sourceType + '</code>';
   html('detail', '<div class="row detail-head"><span class="pill ' + issue.code + '">' + icon(sym(issue.code), 16) + t(issue.code) + '</span>' +
@@ -467,6 +468,10 @@ function detail() {
   } else if (issue.code === 'extra') {
     html('action', '<button class="border" id="remove">' + icon('trash') + t('remove') + '</button>');
     $('remove').onclick = () => { if (confirm(t('confirm'))) commit(issue, undefined); };
+  } else if (issue.code === 'duplicate' && side === 'target') {
+    // Removing a key takes the first one, which nothing uses.
+    action.insertAdjacentHTML('beforeend', '<button class="border" id="remove">' + icon('trash') + t('removeFirst') + '</button>');
+    $('remove').onclick = () => commit(issue, undefined);
   } else if (editable) {
     action.insertAdjacentHTML('beforeend', '<button class="border proposal" id="edit">' + icon('edit') + t('enter') + '</button>');
     $('edit').onclick = editor;

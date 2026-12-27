@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { fixAll } from '../lib/fix.js';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -44,8 +45,18 @@ test('--fix corrects only renamed variables and keeps the formatting', t => {
   assert.deepEqual(JSON.parse(result.stdout)[0].issues.map(i => i.pointer), ['/b', '/c']);
   assert.match(result.stderr, /corrected 1 in l\/tr.json/);
   assert.match(p.run('bin/dizelint.js', ['l', '--fix']).stderr, /nothing to correct/);
-  assert.equal(p.run('bin/dizelint.js', ['k', '--fix']).status, 1);
-  assert.equal(p.text('k/tr.yml'), 'a: "{m}"\n');
+  assert.equal(p.run('bin/dizelint.js', ['k', '--fix']).status, 0);
+  assert.equal(p.text('k/tr.yml'), 'a: "{n}"\n');
+});
+test('--fix keeps quotes, comments and layout of PHP, YAML and JavaScript', () => {
+  const run = (format, source, target) => fixAll(source, target, { format });
+  assert.deepEqual(run('php', "<?php return ['a' => 'x :name', 'b' => ['c' => ':n']];", "<?php\nreturn [ // :ad\n  'a' => 'Ali\\'nin :ad',\n  'b' => [\"c\" => \":m \\n\" /* :m */],\n];"),
+    { text:"<?php\nreturn [ // :ad\n  'a' => 'Ali\\'nin :name',\n  'b' => [\"c\" => \":n \\n\" /* :m */],\n];", count:2 });
+  assert.equal(run('yaml', 'a: "%{n}"\nb: "%{n}"\n', 'a: &x   \'%{m}\'  # %{m}\nb: *x\n').text, 'a: &x   \'%{n}\'  # %{m}\nb: *x\n');
+  assert.equal(run('js', 'export default { a: "{n}" }', "// {m}\nexport default {\n  a: '{m}' /* {m} */,\n}\n").text, "// {m}\nexport default {\n  a: '{n}' /* {m} */,\n}\n");
+  // One text used where the source has two different variables cannot be right for both.
+  const shared = "const x = '{m}'; export default { a: x, b: x }";
+  assert.deepEqual(run('js', 'export default { a: "{n}", b: "{m}" }', shared), { text:shared, count:0 });
 });
 test('--fix leaves findings alone that are filtered or in the baseline', t => {
   const p = project(t, { 'en.json':'{"a":"{n}"}', 'tr.json':'{"a":"{m}"}' });

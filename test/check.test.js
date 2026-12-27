@@ -17,9 +17,20 @@ test('reads CRLF line numbers, BOM and missing parent', () => {
   assert.equal(issues[0].line, 2);
   assert.equal(issues[0].sourceLine, 3);
 });
-test('rejects duplicate keys even if escaped', () => {
-  assert.throws(() => check('{}','{"x":1,\n"\\u0078":2}'),
-    err => err instanceof CatalogError && err.line === 2 && err.side === 'target');
+test('reports repeated keys, even if escaped, and checks the rest', () => {
+  const { issues } = check('{"x":"{a}","y":"b"}', '{"x":"{a}",\n"\\u0078":"{b}"}');
+  assert.deepEqual(issues.map(i => [i.code, i.severity, i.pointer, i.line, i.firstLine]),
+    [['duplicate', 'error', '/x', 2, 1], ['placeholder', 'error', '/x', 2, undefined], ['missing', 'error', '/y', 1, undefined]]);
+  // The same text twice is untidy, but nothing is lost.
+  assert.equal(check('{"x":{"y":"a"}}', '{"x":{"y":"b"},"x":{"y":"b"}}').issues[0].severity, 'warning');
+  const [own] = check('{"x":"a",\n"x":"b"}', '{"x":"c"}').issues;
+  assert.deepEqual([own.side, own.sourceLine, own.firstLine], ['source', 2, 1]);
+});
+test('edits the used one of two equal keys and removes the unused one', () => {
+  const text = '{\n  "x": "a",\n  "x": "b"\n}';
+  assert.equal(edit(text, ['x'], 'c'), '{\n  "x": "a",\n  "x": "c"\n}');
+  assert.deepEqual(JSON.parse(edit(text, ['x'], undefined)), { x: 'b' });
+  assert.doesNotMatch(edit(text, ['x'], undefined), /"a"/);
 });
 test('rejects nonstandard JSON and non-object roots', () => {
   for (const bad of ['', '{"x":0,}', '{"x":1//x\n}', '[]', 'null', '{bad}']) {

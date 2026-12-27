@@ -24,9 +24,13 @@ test('aliases and merge keys', () => {
   assert.throws(() => run('a: &a\n  b: *a\n', 'a: b\n'), CatalogError);
 });
 test('invalid YAML fails with a line number', () => {
-  for (const [text, line] of [['a: "x\n', null], ['a: 1\na: 2\n', 2], ['a: x\n---\nb: y\n', null], ['- a\n', 1], ['a: *none\n', 1]]) {
+  for (const [text, line] of [['a: "x\n', null], ['a: x\n---\nb: y\n', null], ['- a\n', 1], ['a: *none\n', 1]]) {
     assert.throws(() => run('a: x\n', text), e => e instanceof CatalogError && e.side === 'target' && (line === null || e.line === line), text);
   }
+});
+test('a repeated YAML key is reported and the last text is checked', () => {
+  const issues = run('a: "{n}"\n', 'a: "{n}"\na: "{m}"\n');
+  assert.deepEqual(issues.map(i => [i.code, i.line, i.firstLine]), [['duplicate', 2, 1], ['placeholder', 2, undefined]]);
 });
 test('one text may replace nested plural forms and the reverse', () => {
   const forms = 'a:\n  one: "one day"\n  other: "%{count} days"\n';

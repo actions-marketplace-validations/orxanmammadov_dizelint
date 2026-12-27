@@ -1,7 +1,7 @@
 import { appendFileSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { resolve, relative, isAbsolute, sep } from 'node:path';
 import { parse, TYPE } from '@formatjs/icu-messageformat-parser';
-import { CatalogError, check, countMessages, emptyCatalog, formatOf, localeOf, pointer } from './lib/check.js';
+import { CatalogError, check, countMessages, emptyCatalog, formatOf, localeOf, pointer, repeats } from './lib/check.js';
 import { absentFile, discover } from './lib/discover.js';
 import { summarize, toMarkdown } from './lib/summary.js';
 import { ignoring } from './lib/config.js';
@@ -77,7 +77,7 @@ function inWorkspace(root, path) {
 }
 
 export function readCatalog(root, path) {
-  if (isAbsolute(path) || !/\.(?:json|arb|php|ya?ml)$/i.test(path)) throw new Error('Expected a relative .json, .arb, .php or .yml path');
+  if (isAbsolute(path) || !/\.(?:json|arb|php|ya?ml|[cm]?[jt]s)$/i.test(path)) throw new Error('Expected a relative .json, .arb, .js, .ts, .php or .yml path');
   const file = inWorkspace(root, path);
   if (!statSync(file).isFile()) throw new Error('Catalog must be a file inside the workspace');
   return new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(file));
@@ -123,7 +123,7 @@ export function run(args, env) {
     pairs = targets.map(target => ({ source, target }));
   }
   const problems = new Set();
-  const entries = [];
+  const entries = [], seen = new Set();
   let errors = 0;
   for (const { source, target, locale, absent } of pairs) {
     let findings, result;
@@ -143,6 +143,7 @@ export function run(args, env) {
         ? (error.side === 'source' ? source : target) + ':' + error.line + ' ' + error.detail : target + ' — ' + error.message);
       continue;
     }
+    findings = findings.filter(issue => !repeats(seen, source, issue));
     if (absent && !findings.length) continue;
     console.log('DizeLint · ' + escape(target) + ' · ' + findings.length + ' findings');
     for (const issue of findings) {
@@ -150,7 +151,7 @@ export function run(args, env) {
       const file = issue.side === 'source' || issue.absent ? source : target;
       const line = issue.side === 'source' ? issue.sourceLine : issue.line;
       const why = issue.absent ? 'translation file does not exist' : issue.code === 'copied' ? 'Check for source wording in ICU ' + issue.labels.join(', ') : ['tag', 'placeholder'].includes(issue.code)
-        ? issue.code + ': expected ' + (issue.missing.join(', ') || 'none') + ', unexpected ' + (issue.unexpected.join(', ') || 'none') : issue.code;
+        ? issue.code + ': expected ' + (issue.missing.join(', ') || 'none') + ', unexpected ' + (issue.unexpected.join(', ') || 'none') : issue.code === 'duplicate' ? 'key appears twice, the text on line ' + issue.firstLine + ' is lost' : issue.code;
       const message = escape((issue.pointer && issue.pointer + ' — ') + why);
       if (issue.severity === 'error') errors++;
       if (action) {

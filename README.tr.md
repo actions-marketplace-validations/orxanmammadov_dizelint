@@ -2,7 +2,7 @@
 
 [İngilizce kılavuz](README.md) · [Çevrimdışı uygulamayı indir](https://github.com/orxanmammadov/dizelint/raw/refs/heads/main/index.html)
 
-DizeLint, bir uygulamanın kaynak JSON dosyasını çevirileriyle karşılaştırır. Örneğin `{{city}}` değişkeni yanlışlıkla `{{şehir}}` olarak çevrildiyse bunu gösterir. Yüzde işaretinin Türkçede sayının önüne alınmasını hata saymaz.
+DizeLint, bir uygulamanın kaynak dil dosyasını (JSON, JavaScript, TypeScript, ARB, PHP veya YAML) çevirileriyle karşılaştırır. Örneğin `{{city}}` değişkeni yanlışlıkla `{{şehir}}` olarak çevrildiyse bunu gösterir. Yüzde işaretinin Türkçede sayının önüne alınmasını hata saymaz.
 
 ## Kurulum gerektirmeyen deneme
 
@@ -38,13 +38,17 @@ node bin/dizelint.js examples
 
 Klasör verirsen bütün diller bulunup İngilizce dosyalarla karşılaştırılır. `en.json`, `en/common.json` ve `messages.en.json` düzenleri tanınır. Kaynak dil İngilizce değilse `--source-language tr` gibi belirt. Dil başına klasör kullanılan projelerde hiç oluşturulmamış çeviri dosyaları da bildirilir. GitHub Actions için aynı iş `directory: locales` ayarıyla yapılır.
 
-`dizelint locales --fix`, `{şehir}` yerine `{city}` yazmak gibi kesin değişken düzeltmelerini JSON dosyalarına uygular. Önce çalışmanı commit’le, sonra farkı gözden geçir. `--format table` her dilin tamamlanma yüzdesini gösterir. GitHub Actions aynı tabloyu çalışmanın özet sayfasına ekler.
+`dizelint locales --fix`, `{şehir}` yerine `{city}` yazmak gibi kesin değişken düzeltmelerini bütün dosya türlerine uygular. Yalnızca değişken değişir. Önce çalışmanı commit’le, sonra farkı gözden geçir. `--format table` her dilin tamamlanma yüzdesini gösterir. GitHub Actions aynı tabloyu çalışmanın özet sayfasına ekler.
+
+`export default { … }` içeren `en.ts` ve `tr.js` gibi JavaScript ve TypeScript dosyaları da okunur, `enUS.ts` ve `trTR.ts` adları tanınır. Kod çalıştırılmaz. Fonksiyon gibi hesaplanan değerlerin yalnızca varlığına bakılır.
+
+Aynı anahtar iki kez yazılmışsa ilk metin kaybolur. DizeLint bunu bildirir ve dosyanın kalanını denetlemeye devam eder.
 
 Laravel gibi projelerin `return [ … ];` biçimindeki PHP dil dosyaları da okunur. PHP kodu çalıştırılmaz. `:name` değişkenleri denetlenir, `:nameın` gibi ek almış kullanımlar kabul edilir. Laravel’in JSON dosyaları için `--syntax laravel` kullan.
 
 Flutter’ın `.arb` dosyaları komut satırında, GitHub Action’da ve tarayıcı sayfasında denetlenir. `@` ile başlayan açıklama anahtarları karşılaştırılmaz. Dosya adıyla uyuşmayan `@@locale` hata sayılır, çünkü Flutter bu durumda derlemeyi durdurur.
 
-Rails, Symfony ve vue-i18n projelerinin `.yml` ve `.yaml` dosyaları da okunur. `%{name}` ve `%name%` değişkenleri denetlenir. Türkçe bir Rails dosyası yanlışlıkla `en:` ile başlıyorsa hata verilir. PHP ve YAML dosyaları tarayıcı sayfasında açılmaz.
+Rails, Symfony ve vue-i18n projelerinin `.yml` ve `.yaml` dosyaları da okunur. `%{name}` ve `%name%` değişkenleri denetlenir. Türkçe bir Rails dosyası yanlışlıkla `en:` ile başlıyorsa hata verilir. JavaScript, TypeScript, PHP ve YAML dosyaları tarayıcı sayfasında açılmaz.
 
 Ayarları `dizelint.config.json` dosyasına yazarsan yalnızca `dizelint` komutu yeterli olur. `folders`, `sourceLanguage`, `ignore`, `only`, `syntax`, `baseline` ve `strict` ayarları kullanılabilir. Örnek [İngilizce kılavuzda](README.md#keep-settings-in-a-file).
 

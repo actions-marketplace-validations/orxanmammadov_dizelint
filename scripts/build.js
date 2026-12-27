@@ -17,10 +17,11 @@ const result = await build({
   entryPoints: ['web/app.js'], bundle: true, minify: true, platform: 'browser',
   target: 'es2022', write: false, loader: { '.json': 'text' }, legalComments: 'none',
   plugins: [{
-    // The page edits JSON only. Leave the YAML parser out of it.
+    // The page edits JSON only. Leave the YAML and JavaScript parsers out of it.
     name: 'no-yaml',
     setup(b) {
       b.onLoad({ filter: /[\\/]lib[\\/]yaml\.js$/ }, () => ({ contents: "export function parseYaml() { throw new Error('YAML needs the CLI'); }" }));
+      b.onLoad({ filter: /[\\/]lib[\\/]js\.js$/ }, () => ({ contents: "export function parseJs() { throw new Error('JavaScript needs the CLI'); }" }));
     }
   }],
   define: { VERSION: JSON.stringify(JSON.parse(file('package.json')).version) }
