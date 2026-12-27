@@ -699,7 +699,9 @@ function findAllUnused(trees, uses) {
 // Compare the translations with the code of the opened folder.
 async function scanCode() {
   const own = folder, { found, repository } = own, known = new Set(pairs.flatMap(pair => [pair.source.name, pair.target.name]));
-  const files = [...found].filter(([path, file]) => !known.has(path) && isCode(path, file.size) && !path.split('/').slice(repository ? 0 : 1, -1).some(isSkipped));
+  // A language that is not open, such as an empty file, is no code either.
+  const place = path => path.slice(0, path.lastIndexOf('/') + 1) + '*' + path.slice(path.lastIndexOf('.')), places = new Set([...known].filter(path => localeOf(path)).map(place));
+  const files = [...found].filter(([path, file]) => !known.has(path) && !(places.has(place(path)) && localeOf(path)) && isCode(path, file.size) && !path.split('/').slice(repository ? 0 : 1, -1).some(isSkipped));
   if (!files.length) return toast(t('noCode'));
   if (repository && files.length > 1500) return toast(t('codeLarge'));
   try {
