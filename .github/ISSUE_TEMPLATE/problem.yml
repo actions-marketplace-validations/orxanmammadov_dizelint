@@ -1,0 +1,41 @@
+name: Wrong or missing finding
+description: DizeLint reports correct text, misses a broken one, or fails to open a file
+body:
+  - type: markdown
+    attributes:
+      value: Replace real names, addresses and credentials with invented values.
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it happen?
+      options: [Browser page, Command line, GitHub Action]
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Source text
+      description: The smallest part of the source file that shows the problem
+      placeholder: '{ "hello": "Hello, {{name}}" }'
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: translation
+    attributes:
+      label: Translated text
+      placeholder: '{ "hello": "Merhaba, {{ad}}" }'
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What did DizeLint do, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      placeholder: v0.14.0

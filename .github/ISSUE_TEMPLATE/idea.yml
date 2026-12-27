@@ -1,0 +1,14 @@
+name: Idea
+description: Suggest a file format, a check or another improvement
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: An example file or project helps
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?

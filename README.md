@@ -16,6 +16,8 @@ Open the page, choose **GitHub project** and enter an address such as `github.co
 
 This works for public projects only and is the only part of the page that uses the network. It asks GitHub for file names and texts of the project. Your own files are not sent. GitHub allows 60 requests per hour without signing in, and opening a project takes two or more. Add `#owner/name` to the address of the page to open a project directly.
 
+For example, [open the translations of NewPipe](https://orxanmammadov.github.io/dizelint/#TeamNewPipe/NewPipe).
+
 ## Try it offline
 
 Download [index.html](index.html), save it locally and open it in a recent browser. The sample has a finished Azerbaijani translation and a Turkish one with five intentional findings. Switch to English with **EN**. Try **Apply suggestion**, then **Undo**.

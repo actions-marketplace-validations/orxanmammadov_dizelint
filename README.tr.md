@@ -10,6 +10,8 @@ Sayfada **GitHub projesi** düğmesine bas ve `github.com/sahip/ad` gibi bir adr
 
 Yalnızca herkese açık projeler açılır. Sayfanın interneti kullanan tek bölümü budur, kendi dosyaların gönderilmez. GitHub oturum açmadan saatte 60 isteğe izin verir.
 
+Örnek: [NewPipe çevirilerini aç](https://orxanmammadov.github.io/dizelint/#TeamNewPipe/NewPipe).
+
 ## Kurulum gerektirmeyen deneme
 
 1. `index.html` dosyasını bilgisayarına indirip tarayıcıda aç. Örnekteki Türkçe çeviride bilerek bırakılmış beş bulgu var.
