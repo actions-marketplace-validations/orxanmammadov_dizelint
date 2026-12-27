@@ -5,6 +5,7 @@ import { absentFile, isCatalogPath, hasOriginals, languagesIn, pairCatalogs, pro
 import { question, readAnswer } from '../lib/meaning.js';
 import { differentVersions, followSource, outdated, suspects, unchangedSince, wordDiff } from '../lib/outdated.js';
 import { changesOf, describeProblems, earlierPath, fileAt, GitHubError, linkTo, openRepository, parseRepository } from '../lib/github.js';
+import { reusable } from '../lib/reuse.js';
 import { applyRows, fromSheet, labelOf, rowsFor, toSheet } from '../lib/exchange.js';
 import { ownPairs } from '../lib/originals.js';
 import { decode, encode } from '../lib/encoding.js';
@@ -1092,13 +1093,15 @@ $('openForm').onsubmit = event => { event.preventDefault(); openAddress($('addre
 $('example').onclick = openExample;
 $('two').onclick = () => askTwo();
 $('more').onclick = () => {
-  const language = targetName();
+  const language = targetName(), ready = repeated();
   open(t('more'), '<label class="label" for="syntax">' + t('format') + '</label><p class="soft">' + t('formatText') + '</p><select id="syntax">' + syntaxes.map(s => '<option value="' + s + '">' + ({ icu: 'ICU', laravel: 'Laravel' }[s] ?? t(s)) + '</option>').join('') + '</select>' +
+    '<div class="option"><div class="label">' + t('reuse') + '</div><p class="soft">' + t('reuseText') + '</p>' + (ready.length ? '<button class="border" id="reuse">' + t('reuseDo').replace('[n]', ready.length) + ' · ' + esc(language) + '</button>' : '<p>' + t('reuseNone') + '</p>') + '</div>' +
     '<div class="option"><div class="label">' + t('sheet') + '</div><p class="soft">' + t('sheetText') + '</p><div class="row"><button class="border" id="toSheet">' + t('sheetSave') + ' · ' + esc(language) + '</button><button class="border" id="fromSheet">' + t('sheetOpen') + '</button></div><input type="file" accept=".xlsx" hidden id="sheetFile"><p role="alert" id="invalid"></p></div>' +
     '<div class="option"><div class="label">' + t('report') + '</div><p class="soft">' + t('reportText') + '</p><button class="border" id="report">' + t('reportSave') + '</button></div>');
   $('syntax').value = syntax;
   $('syntax').onchange = e => { syntax = e.target.value; resetFilters(); analyseAll(pairs).then(done => { if (done) { render(); toast(t('checked')); } }); };
   $('report').onclick = saveReport;
+  if (ready.length) $('reuse').onclick = () => reuse(ready);
   $('toSheet').onclick = saveSheet;
   $('fromSheet').onclick = () => $('sheetFile').click();
   $('sheetFile').onchange = event => event.target.files[0] && openSheet(event.target.files[0]);
@@ -1122,15 +1125,36 @@ function saveSheet() {
   if (left) toast(left + ' ' + t('sheetLeft'));
 }
 
-// Read it again, once it is filled in. One undo step takes everything back.
+// Missing texts of this language that have a translation in another place.
+function repeated() {
+  const own = shortPairs(), label = labelOf(own.find(({ pair }) => pair === files));
+  return reusable(own.filter(one => labelOf(one) === label && !one.pair.error && !one.pair.target.absent).map(({ source, target, pair }) => ({ source, target, sourceText: pair.source.text, targetText: pair.target.text, options: optionsFor(pair), issues: pair.result.issues })), label);
+}
+
+async function reuse(rows) {
+  const done = await fillIn(rows);
+  if (!done) return;
+  const left = new Set(done.refused.map(({ line }) => line)), shown = new Map(rows.filter(({ line }) => !left.has(line)).map(row => [row.original, row.translation]));
+  open(t('reuse'), '<p>' + done.done + ' ' + t('sheetDone') + ' ' + t('reuseLook') + '</p><ul class="places">' + [...shown].slice(0, 200).map(([original, translation]) => '<li><span>' + esc(original) + '</span><span>' + esc(translation) + '</span></li>').join('') + '</ul>');
+}
+
+// Write translated rows into the open files. One undo step takes everything back.
+async function fillIn(rows) {
+  const own = shortPairs(), entries = new Map(own.flatMap(({ source, target, pair }) => [[source, pair.source], [target, pair.target]])), together = {};
+  const result = applyRows(rows, own, path => entries.get(path)?.text, syntax);
+  for (const [path, text] of result.files) { remember(entries.get(path), together); entries.get(path).text = text; }
+  if (!await analyseAll(pairs)) return;
+  render();
+  return result;
+}
+
+// Read the Excel file again, once it is filled in.
 async function openSheet(file) {
   try {
     if (file.size > 25000000) throw new Error(t('limit'));
-    const rows = await fromSheet(await file.arrayBuffer()), own = shortPairs(), entries = new Map(own.flatMap(({ source, target, pair }) => [[source, pair.source], [target, pair.target]]));
-    const { files: changed, done, refused } = applyRows(rows, own, path => entries.get(path)?.text, syntax), together = {};
-    for (const [path, text] of changed) { remember(entries.get(path), together); entries.get(path).text = text; }
-    if (!await analyseAll(pairs)) return;
-    render();
+    const result = await fillIn(await fromSheet(await file.arrayBuffer()));
+    if (!result) return;
+    const { done, refused } = result;
     open(t('sheet'), '<p>' + done + ' ' + t('sheetDone') + '</p>' + (refused.length ? '<p>' + refused.length + ' ' + t('sheetRefused') + '</p><ul class="places">' + refused.map(({ line, key, code, issue }) => '<li><code>' + esc(key) + '</code><span>' + t('line') + ' ' + line + ': ' + (issue ? explanation(issue)[0] : t(code === 'manual' ? 'manual' : 'sheet_' + code)) + '</span></li>').join('') + '</ul>' : ''));
     toast('');
   } catch (error) { if ($('invalid')) $('invalid').textContent = t('error') + ' ' + error.message; else toast(error.message); }

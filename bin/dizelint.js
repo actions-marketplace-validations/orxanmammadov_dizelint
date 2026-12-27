@@ -10,6 +10,7 @@ import { summarize, toMarkdown, toTable } from '../lib/summary.js';
 import { ignoring, parseConfig } from '../lib/config.js';
 import { baseline, identity } from '../lib/baseline.js';
 import { applyRows, fromSheet, labelOf, rowsFor, toSheet } from '../lib/exchange.js';
+import { reusable } from '../lib/reuse.js';
 import { hasOriginals } from '../lib/pairs.js';
 import { ownPairs } from '../lib/originals.js';
 import { decode, encode } from '../lib/encoding.js';
@@ -30,6 +31,7 @@ const help = [
   'dizelint init [FOLDER ...]                       Set up a check for every pull request',
   'dizelint unused [--remove]                       List texts that no code uses, or remove them in every language',
   'dizelint hardcoded [--fix]                       List texts that are written in the code, or use the key they already have',
+  'dizelint fill [LANGUAGE ...]                     Translate missing texts that the project has translated in another place',
   'dizelint export [LANGUAGE ...]                   Write the texts that need a translator to an Excel file per language',
   'dizelint import FILE.xlsx [FILE2 ...]            Put the translated texts of these files into the project',
   'dizelint accept                                  Add all current findings to the known ones (baseline)',
@@ -243,8 +245,8 @@ function fixHardcoded(texts, catalog, pairs, read, encodings) {
   return texts.filter(text => !done.has(text));
 }
 
-// Write an Excel file per language for the people who translate.
-function exportTexts(pairs, wanted, values, history, read) {
+// The languages that these names mean, or all of them.
+function languagesOf(pairs, wanted) {
   const same = (a, b) => a.toLowerCase().replaceAll('_', '-') === b.toLowerCase().replaceAll('_', '-'), labels = [...new Set(pairs.map(labelOf))].sort();
   // "he" also means "he-IL", when that is the only one.
   wanted = wanted.map(name => {
@@ -253,8 +255,46 @@ function exportTexts(pairs, wanted, values, history, read) {
   });
   const unknown = wanted.find(name => !labels.some(label => same(label, name)));
   if (unknown !== undefined) throw new Error('No language ' + unknown + ' here. There ' + (labels.length === 1 ? 'is ' : 'are ') + labels.join(', '));
+  return labels.filter(label => !wanted.length || wanted.some(name => same(name, label)));
+}
+
+// Use a translation again where the same text is missing.
+function fill(pairs, wanted, values, read, encodings) {
+  const labels = languagesOf(pairs, wanted), n = value => value.toLocaleString('en') + (value === 1 ? ' text' : ' texts'), quote = text => JSON.stringify(clean(text.length > 60 ? text.slice(0, 59) + '…' : text));
+  const texts = new Map(), current = path => texts.get(path) ?? read(path), problems = new Set();
+  let total = 0;
+  for (const label of labels) {
+    const own = pairs.filter(pair => labelOf(pair) === label && !pair.absent), files = [];
+    for (const { source, target, locale, sourceLocale } of own) {
+      try {
+        const options = { format: formatFor(source, target), syntax: values.syntax, sourceLocale: localeOf(sourceLocale ?? source), locale: localeOf(locale ?? target) };
+        const sourceText = current(source), targetText = current(target);
+        files.push({ source, target, sourceText, targetText, options, issues: check(sourceText, targetText, options).issues });
+      } catch (error) {
+        if (!(error instanceof CatalogError)) throw error;
+        problems.add((error.side === 'source' ? source : target) + ':' + error.line + ' ' + error.detail);
+      }
+    }
+    // One language is read at a time, so a large project needs little memory.
+    const rows = reusable(files, label), { files: changed, done, refused } = applyRows(rows, own, current, values.syntax);
+    for (const [file, text] of changed) texts.set(file, text);
+    if (!done) continue;
+    total += done;
+    const left = new Set(refused.map(({ line }) => line)), shown = new Map(rows.filter(({ line }) => !left.has(line)).map(row => [row.original, row.translation]));
+    console.log(label + ': ' + n(done) + ' in ' + changed.size + (changed.size === 1 ? ' file' : ' files'));
+    for (const [original, translation] of [...shown].slice(0, 3)) console.log('  ' + quote(original) + ' → ' + quote(translation));
+    if (shown.size > 3) console.log('  …');
+  }
+  for (const [file, text] of texts) writeFileSync(file, encode(text, encodings.get(file)));
+  console.log(total ? '\nFilled in ' + n(total) + '. Look at the changes before you commit, as a word can need another translation in another place.' : 'Nothing to fill in. No missing text has one clear translation in another place.');
+  for (const problem of problems) console.error('DizeLint — ' + clean(problem));
+  return problems.size ? 2 : 0;
+}
+
+// Write an Excel file per language for the people who translate.
+function exportTexts(pairs, wanted, values, history, read) {
   let problems = 0, written = 0;
-  for (const label of labels.filter(label => !wanted.length || wanted.some(name => same(name, label)))) {
+  for (const label of languagesOf(pairs, wanted)) {
     const rows = [];
     let left = 0;
     for (const { source, target, locale, sourceLocale, absent } of pairs.filter(pair => labelOf(pair) === label)) {
@@ -345,7 +385,7 @@ function run() {
   if (values.help) { console.log(help); return 0; }
   if (values.version) { console.log(version()); return 0; }
   // A folder may have the name of a command.
-  const command = ['init', 'accept', 'unused', 'hardcoded', 'export', 'import'].includes(positionals[0]) && !existsSync(positionals[0]) ? positionals.shift() : undefined;
+  const command = ['init', 'accept', 'unused', 'hardcoded', 'fill', 'export', 'import'].includes(positionals[0]) && !existsSync(positionals[0]) ? positionals.shift() : undefined;
   const plain = !command && !positionals.length && process.argv.length === 2;
   const encodings = new Map();
   const read = file => {
@@ -365,7 +405,7 @@ function run() {
   if (values.remove && command !== 'unused') throw new Error('--remove belongs to "unused". Use --prune for keys that the source does not have');
   // These take languages and Excel files, and find the folders by themselves.
   const subjects = [];
-  if (command === 'export') for (const name of positionals.splice(0)) (isFolder(name) && !localeOf(name) ? positionals : subjects).push(name);
+  if (command === 'export' || command === 'fill') for (const name of positionals.splice(0)) (isFolder(name) && !localeOf(name) ? positionals : subjects).push(name);
   if (command === 'import') subjects.push(...positionals.splice(0));
   const github = command === 'init' && usesGitHub();
   const choose = command === 'init' && values.only === undefined;
@@ -396,6 +436,7 @@ function run() {
   const previous = values.baseline === undefined || command ? new Set() : baseline(read(values.baseline));
   const reports = [], entries = [], problems = new Set(), seen = new Set();
   if (command === 'unused') return unused(pairs, values, config, read, encodings, [configFile, values.baseline]);
+  if (command === 'fill') return fill(pairs, subjects, values, read, encodings);
   if (command === 'export') return exportTexts(pairs, subjects, values, history, read);
   if (command === 'import') return importTexts(pairs, subjects, values, read, encodings);
   if (command === 'hardcoded') return hardcoded(pairs, values, read, encodings, [configFile, values.baseline]);
@@ -459,7 +500,7 @@ function run() {
       if (issues.some(i => values.strict || i.severity === 'error')) failed = true;
       const report = { source, target, ...(source === target && { locale }), checked: result.checked, issues };
       reports.push(report);
-      if (!absent) past.set(source, [...past.get(source) ?? [], { target, options, report, label: locale ?? localeOf(target) ?? target }]);
+      if (!absent) past.set(source, [...past.get(source) ?? [], { target, options, report, issues: result.issues, label: locale ?? localeOf(target) ?? target }]);
     } catch (e) {
       // An unreadable translation still counts as work to do.
       entries.push({ label: locale ?? localeOf(target) ?? target, checked: loaded === source ? countMessages(base, formatOf(source)) : 0 });
@@ -493,7 +534,11 @@ function run() {
       const trees = readPair(read(source), read(target), { format: formatOf(source), sourceLocale: localeOf(source), locale: localeOf(locale ?? target) });
       return [issue.sourcePath ?? issue.path, issue.path].map((path, i) => path.reduce((node, key) => node?.items?.get(key) ?? node?.items?.get(String(key)), trees[i])?.value).map(value => typeof value === 'string' ? value : undefined);
     };
-    console.log(overview({ entries, found: all, sources: [...sources], texts }).split('\n').map(clean).join('\n'));
+    const languages = new Map();
+    for (const [source, targets] of past) for (const { target, options, label, issues } of targets) languages.set(label, [...languages.get(label) ?? [], { source, target, options, issues }]);
+    let ready = 0;
+    for (const [label, files] of languages) ready += reusable(files.map(file => ({ ...file, sourceText: read(file.source), targetText: read(file.target) })), label).length;
+    console.log(overview({ entries, found: all, sources: [...sources], texts, ready }).split('\n').map(clean).join('\n'));
     // Missing texts are normal at a first look.
     failed = all.some(({ issue }) => issue.severity === 'error' && !['missing', 'blank'].includes(issue.code));
   }

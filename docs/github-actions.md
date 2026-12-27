@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: orxanmammadov/dizelint@v0.33.0
+      - uses: orxanmammadov/dizelint@v0.34.0
         with:
           source: locales/en.json
           targets: |

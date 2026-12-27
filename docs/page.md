@@ -22,6 +22,8 @@ Choose **Open a folder**, or drop a folder or several files on the page. DizeLin
 
 **Scan the code** also lists texts that are [written in the code](command-line.md#find-texts-that-are-written-in-the-code). **Download corrected code** gives you the files in which a text could be replaced by the key it already has, with their folders, in a ZIP file.
 
+**Options** can fill in missing texts that are [translated in another place](command-line.md#fill-in-what-is-translated-already).
+
 **Options** can save the texts of a language as an [Excel file](command-line.md#translate-in-excel) for a translator, and read it again when it is filled in.
 
 Select a card to review that language. A dot marks changes that you have not downloaded. Files that a language lacks are listed as new, so you can write and download them. Undo works separately for each file. **Options** saves the findings of all languages as JSON, which can serve as a CLI baseline when the paths match. **Scan the code** compares an opened folder or GitHub project with its code. It lists keys that no source has and can remove unused extra keys in all languages. Every supported file type opens on the page. Edits keep the layout, quotes and comments of the file. A value that is code, or shared by several keys, has to be changed by hand, and so does a key that shares its line or value in a way that would change another one. **Apply all suggestions** corrects the variables of every language at once, and Undo takes that back. When several files changed, they are downloaded as one ZIP file with their folders.
