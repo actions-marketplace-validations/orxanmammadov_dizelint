@@ -2,7 +2,7 @@
 
 [**Try DizeLint in your browser**](https://orxanmammadov.github.io/dizelint/) · [Download for offline use](https://github.com/orxanmammadov/dizelint/raw/refs/heads/main/index.html) · [Türkçe](README.tr.md) · [Contributing](CONTRIBUTING.md)
 
-Find broken variables and missing keys in translated JSON, JavaScript, TypeScript, Flutter ARB, Android XML, PHP and YAML files before a release. Review suggested edits in your browser, or check a set of catalogs in CI. Both use the same JavaScript engine.
+Find broken variables and missing keys in translated JSON, JavaScript, TypeScript, Flutter ARB, Android XML, Apple .strings, PHP and YAML files before a release. Review suggested edits in your browser, or check a set of catalogs in CI. Both use the same JavaScript engine.
 
 For example, translating `{{city}}` as `{{şehir}}` breaks the connection to the application. Moving a percent sign from `{percent}%` to `%{percent}` is fine. DizeLint flags the first change and accepts the second.
 
@@ -50,7 +50,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: orxanmammadov/dizelint@v0.14.0
+      - uses: orxanmammadov/dizelint@v0.15.0
         with:
           source: locales/en.json
           targets: |
@@ -179,6 +179,14 @@ In `.arb` and all other ICU messages, a language may use only the plural branche
 - Variables such as `%1$s` and `%,d` may move and repeat. A plural form for a single number may leave the number out.
 - Android shows the `values` text when a translation is missing. Use `--only placeholder,type,blank,plural,tag` to look for broken translations first.
 
+### Apple .strings files
+
+`en.lproj/Localizable.strings` is compared with `tr.lproj/Localizable.strings` and every other language folder. `Base.lproj` counts as the source if there is no `en.lproj` file.
+
+- `%@`, `%lld`, `%.1f` and `%2$@` are variables. Swapping an unnumbered `%@` and `%d` is an error, because the app can crash. DizeLint suggests the numbered form, such as `%2$@ … %1$d`.
+- UTF-8 and UTF-16 files work, and a corrected file keeps its encoding. Comments stay where they are.
+- `.stringsdict` plurals, `.xcstrings` catalogs and property lists saved as `.strings` are not read.
+
 ### YAML files
 
 Files ending in `.yml` or `.yaml` are read as Rails, Symfony, vue-i18n and similar catalogs.
@@ -225,7 +233,7 @@ const result = check('{"greeting":"Hi {name}"}', '{"greeting":"Selam {ad}"}');
 console.log(result.issues[0].suggestion); // Selam {name}
 ```
 
-Pass `{ format: 'arb' }`, `{ format: 'js' }`, `{ format: 'php' }`, `{ format: 'xml' }` or `{ format: 'yaml' }` as the third argument for other files. Inputs are UTF-8 JSON or ARB objects, PHP arrays, Android resources or YAML mappings, nested up to 100 levels. Each issue includes a typed path, a JSON Pointer and one-based line numbers. The checked count tracks source leaves, counting a type mismatch once and skipping that subtree. Extra subtrees yield one warning each.
+Pass `{ format: 'arb' }`, `{ format: 'js' }`, `{ format: 'php' }`, `{ format: 'strings' }`, `{ format: 'xml' }` or `{ format: 'yaml' }` as the third argument for other files. Inputs are UTF-8 JSON or ARB objects, PHP arrays, Apple strings, Android resources or YAML mappings, nested up to 100 levels. Each issue includes a typed path, a JSON Pointer and one-based line numbers. The checked count tracks source leaves, counting a type mismatch once and skipping that subtree. Extra subtrees yield one warning each.
 
 ## Scope and trade-offs
 

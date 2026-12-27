@@ -5,6 +5,7 @@ import { CatalogError, check, countMessages, emptyCatalog, formatOf, localeOf, p
 import { absentFile, discover } from './lib/discover.js';
 import { summarize, toMarkdown } from './lib/summary.js';
 import { ignoring } from './lib/config.js';
+import { decode } from './lib/encoding.js';
 
 // Compare literal slots inside like-for-like ICU cases. Restrict matches to
 // phrases or the words immediately surrounding #. Names and units can match
@@ -77,10 +78,10 @@ function inWorkspace(root, path) {
 }
 
 export function readCatalog(root, path) {
-  if (isAbsolute(path) || !/\.(?:json|arb|php|xml|ya?ml|[cm]?[jt]s)$/i.test(path)) throw new Error('Expected a relative .json, .arb, .js, .ts, .php, .xml or .yml path');
+  if (isAbsolute(path) || !/\.(?:json|arb|php|strings|xml|ya?ml|[cm]?[jt]s)$/i.test(path)) throw new Error('Expected a relative .json, .arb, .js, .ts, .php, .strings, .xml or .yml path');
   const file = inWorkspace(root, path);
   if (!statSync(file).isFile()) throw new Error('Catalog must be a file inside the workspace');
-  return new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(file));
+  return decode(readFileSync(file), formatOf(file)).text.replace(/^\uFEFF/, '');
 }
 
 function folderPairs(root, folder, language, ignored) {

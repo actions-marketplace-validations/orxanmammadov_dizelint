@@ -6,9 +6,10 @@ import { absentFile, discover } from '../lib/discover.js';
 import { fixAll } from '../lib/fix.js';
 import { summarize, toMarkdown, toTable } from '../lib/summary.js';
 import { ignoring, parseConfig } from '../lib/config.js';
+import { decode, encode } from '../lib/encoding.js';
 
 const help = [
-  'dizelint [options] SOURCE TARGET [TARGET2 ...]    JSON, ARB, JS, TS, PHP, XML or YAML files',
+  'dizelint [options] SOURCE TARGET [TARGET2 ...]    JSON, ARB, JS, TS, PHP, .strings, XML or YAML files',
   'dizelint [options] FOLDER [FOLDER2 ...]',
   '  --source-language TAG        Language to compare with in folders (default en)',
   '  --ignore PATTERN             Skip paths in folders, repeatable (* and ** allowed)',
@@ -104,10 +105,14 @@ function run() {
     }
   });
   if (values.help) { console.log(help); return 0; }
+  const encodings = new Map();
   const read = file => {
     const data = readFileSync(file);
-    try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(data); }
-    catch { throw new Error('Invalid UTF-8 in ' + file); }
+    try {
+      const { text, encoding } = decode(data, formatOf(file));
+      encodings.set(file, encoding);
+      return text;
+    } catch { throw new Error('Invalid UTF-8 in ' + file); }
   };
   const configFile = values.config ?? (existsSync('dizelint.config.json') ? 'dizelint.config.json' : undefined);
   const config = configFile === undefined ? {} : parseConfig(read(configFile), configFile);
@@ -144,7 +149,7 @@ function run() {
         const { text: corrected, count } = fixAll(base, text, options, wanted);
         if (count) {
           result = check(base, corrected, options);
-          writeFileSync(target, corrected);
+          writeFileSync(target, encode(corrected, encodings.get(target)));
           fixed += count;
           console.error('DizeLint — corrected ' + count + ' in ' + clean(target));
         }

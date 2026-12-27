@@ -2,7 +2,7 @@
 
 [**Tarayıcıda dene**](https://orxanmammadov.github.io/dizelint/) · [Çevrimdışı uygulamayı indir](https://github.com/orxanmammadov/dizelint/raw/refs/heads/main/index.html) · [İngilizce kılavuz](README.md)
 
-DizeLint, bir uygulamanın kaynak dil dosyasını (JSON, JavaScript, TypeScript, ARB, Android XML, PHP veya YAML) çevirileriyle karşılaştırır. Örneğin `{{city}}` değişkeni yanlışlıkla `{{şehir}}` olarak çevrildiyse bunu gösterir. Yüzde işaretinin Türkçede sayının önüne alınmasını hata saymaz.
+DizeLint, bir uygulamanın kaynak dil dosyasını (JSON, JavaScript, TypeScript, ARB, Android XML, Apple .strings, PHP veya YAML) çevirileriyle karşılaştırır. Örneğin `{{city}}` değişkeni yanlışlıkla `{{şehir}}` olarak çevrildiyse bunu gösterir. Yüzde işaretinin Türkçede sayının önüne alınmasını hata saymaz.
 
 ## GitHub projesi denetleme
 
@@ -57,6 +57,8 @@ Laravel gibi projelerin `return [ … ];` biçimindeki PHP dil dosyaları da oku
 Flutter’ın `.arb` dosyaları komut satırında, GitHub Action’da ve tarayıcı sayfasında denetlenir. `@` ile başlayan açıklama anahtarları karşılaştırılmaz. Dosya adıyla uyuşmayan `@@locale` hata sayılır, çünkü Flutter bu durumda derlemeyi durdurur.
 
 Android projelerinin `values/strings.xml` dosyaları `values-tr/strings.xml` gibi çevirileriyle karşılaştırılır. `%1$s` gibi değişkenler ve çoğul biçimleri denetlenir. Eksik çeviride Android İngilizce metni gösterir, bu yüzden önce `--only placeholder,type,blank,plural,tag` ile bozuk çevirileri aramak iyi bir başlangıçtır.
+
+iPhone ve Mac uygulamalarının `tr.lproj/Localizable.strings` dosyaları `en.lproj` veya `Base.lproj` klasöründeki kaynakla karşılaştırılır. `%@` ve `%lld` gibi değişkenler denetlenir. Numarasız `%@` ile `%d` yer değiştirmişse hata verilir, çünkü uygulama çökebilir. UTF-16 dosyalar da okunur ve aynı kodlamayla kaydedilir. `.stringsdict` ve `.xcstrings` dosyaları okunmaz.
 
 Rails, Symfony ve vue-i18n projelerinin `.yml` ve `.yaml` dosyaları da okunur. `%{name}` ve `%name%` değişkenleri denetlenir. Türkçe bir Rails dosyası yanlışlıkla `en:` ile başlıyorsa hata verilir. Bütün bu dosyalar tarayıcı sayfasında da açılır ve düzenlenir. Dosyanın düzeni, tırnakları ve yorumları korunur. Kod olan veya birkaç anahtarın paylaştığı değerler elle değiştirilmelidir. JSON ve ARB dışındaki dosyalarda anahtar silmek de elle yapılır.
 

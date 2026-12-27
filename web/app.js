@@ -3,6 +3,7 @@ import { applySuggestion, ManualEdit, write } from '../lib/write.js';
 import { simpleTokens } from '../lib/tokens.js';
 import { absentFile, isCatalogPath, languagesIn, pairCatalogs, progress } from '../lib/pairs.js';
 import { describeProblems, GitHubError, linkTo, openRepository, parseRepository } from '../lib/github.js';
+import { decode, encode } from '../lib/encoding.js';
 import { icon } from './ui.js';
 import turkish from './tr.json';
 import english from './en.json';
@@ -16,7 +17,7 @@ const html = (id, content) => { $(id).innerHTML = content; };
 const esc = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 let lang = location.protocol === 'file:' || /^tr(?:-|$)/i.test(navigator.language) ? 0 : 1;
 const t = key => messages[lang][key];
-const entry = (name, text, absent = false) => ({ name, text, saved: text, undone: [], absent });
+const entry = (name, text, absent = false, encoding = 'utf-8') => ({ name, text, saved: text, undone: [], absent, encoding });
 function samples() {
   const source = entry('en.json', en);
   return [{ source, target: entry('tr.json', tr), locale: 'tr' }, { source, target: entry('az.json', az), locale: 'az' }];
@@ -33,12 +34,16 @@ function typeOf(text, name) {
   if (/^\uFEFF?\s*<\?php/.test(text)) return '.php';
   if (/^\uFEFF?\s*<(?:\?xml|!--|resources)/.test(text)) return '.xml';
   if (/^\uFEFF?\s*\{/.test(text)) return formatOf(name) === 'arb' ? '.arb' : '.json';
+  if (/^\uFEFF?(?:\s|\/\*[\s\S]*?\*\/|\/\/.*)*(?:"(?:[^"\\]|\\[\s\S])*"|\w+)\s*=\s*"(?:[^"\\]|\\[\s\S])*"\s*;/.test(text)) return '.strings';
   if (/^\uFEFF?\s*(?:\/[/*]|(?:import|export|const|let|var|module|exports)\b|['"]use strict)/.test(text)) return formatOf(name) === 'js' ? extension(name) : '.ts';
   if (/^(?!\s)[^\n]+:(?:\s|$)/m.test(text)) return formatOf(name) === 'yaml' ? extension(name) : '.yml';
   return extension(name);
 }
 let result, data, active, filtered, sample = true, syntax = 'auto', timer, run = 0;
 const dirty = () => pairs.some(pair => pair.target.text !== pair.target.saved);
+// Broken texts matter more than the ones nobody translated yet.
+const isBroken = issue => issue.severity === 'error' && issue.code !== 'missing';
+const rank = issue => isBroken(issue) ? 0 : issue.code === 'missing' ? 1 : 2;
 const wait = () => new Promise(resolve => setTimeout(resolve));
 const name = issue => issue.path.map(k => String(k).replaceAll('\\','\\\\').replaceAll('.', '\\.')).join('.') || '""';
 const plain = node => !node?.items ? node?.value : node.type === 'array' ? [...node.items.values()].map(plain)
@@ -105,13 +110,13 @@ async function analyseAll(list) {
 
 function show(list) {
   pairs = list;
-  files = pairs.find(pair => pair.error || pair.result.issues.length) ?? pairs[0];
+  files = pairs.find(pair => pair.error || pair.result.issues.some(isBroken)) ?? pairs.find(pair => pair.result.issues.length) ?? pairs[0];
   sample = false;
   resetFilters();
   render();
 }
 
-function load(side, text, filename, typed) {
+function load(side, text, filename, typed, encoding) {
   if (new Blob([text]).size > 5000000) throw new Error(t('limit'));
   // Text typed for one file of a project stays in that project.
   if (typed && !sample && pairs.length > 1) {
@@ -127,7 +132,7 @@ function load(side, text, filename, typed) {
   if (!isCatalogPath(filename) && !/\.xml$/i.test(filename)) throw new Error(t('fileTypes'));
   readPair(blank(filename), text, { format: formatOf(filename) });
   if ((side === 'target' || pairs.length > 1) && dirty() && !confirm(t('discard'))) return false;
-  const pair = { source: files.source, target: files.target, [side]: entry(filename, text) };
+  const pair = { source: files.source, target: files.target, [side]: entry(filename, text, false, encoding) };
   run++;
   analyse(pair);
   folder = null;
@@ -140,7 +145,7 @@ async function openMany(found, language, repository) {
   try {
     let paths = [...found.keys()].filter(path => isCatalogPath(path) && !/(?:^|\/)(?:node_modules|\.[^/]*)\//.test(path));
     // Test data of a repository is broken on purpose.
-    const real = repository && !repository.folder ? paths.filter(path => !/(?:^|\/)(?:tests?|__tests__|__mocks__|fixtures?|spec|e2e|dist|vendor)\//i.test(path)) : [];
+    const real = repository && !repository.folder ? paths.filter(path => !/(?:^|\/)(?:tests?|__tests__|__mocks__|fixtures?|spec|e2e|dist|vendor|Pods|Carthage)\//i.test(path)) : [];
     if (real.length) paths = real;
     const languages = language ? [language] : languagesIn(paths);
     toast(t('checking') + '…');
@@ -149,10 +154,11 @@ async function openMany(found, language, repository) {
       if (entries.has(path)) return entries.get(path);
       const file = found.get(path);
       if (file.size > 5000000) throw new Error(path + ' · ' + t('limit'));
-      let text;
-      try { text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()); }
+      const data = await file.arrayBuffer();
+      let read;
+      try { read = decode(data, formatOf(path)); }
       catch { throw new Error(path + ' · ' + t('error')); }
-      entries.set(path, entry(path, text));
+      entries.set(path, entry(path, read.text, false, read.encoding));
       return entries.get(path);
     }
     const list = [], holds = new Map();
@@ -290,11 +296,12 @@ function renderLanguages() {
   if (pairs.length < 2) return;
   const groups = new Map();
   for (const pair of pairs) {
-    if (!groups.has(pair.locale)) groups.set(pair.locale, { ready: 0, checked: 0, errors: 0, copies: 0, unreadable: false, changed: false });
+    if (!groups.has(pair.locale)) groups.set(pair.locale, { ready: 0, checked: 0, broken: 0, missing: 0, copies: 0, unreadable: false, changed: false });
     const group = groups.get(pair.locale), { ready, checked } = progress(pair.result);
     if (!pair.error) group.ready += ready;
     group.checked += checked;
-    group.errors += pair.result.issues.filter(i => i.severity === 'error').length;
+    group.broken += pair.result.issues.filter(isBroken).length;
+    group.missing += pair.result.issues.filter(i => i.code === 'missing').length;
     group.copies += pair.result.issues.filter(i => i.code === 'untranslated').length;
     group.unreadable ||= !!pair.error;
     group.changed ||= pair.target.text !== pair.target.saved;
@@ -315,8 +322,8 @@ function renderLanguages() {
     '" data-code="' + esc(card.code) + '" aria-pressed="' + (card.code === files.locale) + '">' +
     '<span class="card-top"><strong>' + esc(card.name) + '</strong>' + (card.changed ? '<i title="' + t('changed') + '" aria-label="' + t('changed') + '"></i>' : '') +
     '<b>' + card.percent + '%</b></span><span class="bar-track"><span style="width:' + card.percent + '%"></span></span>' +
-    '<small>' + esc(card.code) + ' · ' + (card.unreadable ? t('unreadable') : card.errors ? card.errors + ' ' + (card.errors === 1 && lang ? 'error' : t('issues')) :
-      card.copies ? card.copies + ' ' + t('copies') : t('ready')) + '</small></button>').join(''));
+    '<small>' + esc(card.code) + ' · ' + (card.unreadable ? t('unreadable') : card.broken || card.missing ?
+      [card.broken && '<b class="broken">' + card.broken + ' ' + t('broken') + '</b>', card.missing && card.missing + ' ' + t('missingShort')].filter(Boolean).join(' · ') : card.copies ? card.copies + ' ' + t('copies') : t('ready')) + '</small></button>').join(''));
   const own = pairs.filter(pair => pair.locale === files.locale);
   $('fileSelect').hidden = own.length < 2;
   $('fileSelect').setAttribute('aria-label', t('file'));
@@ -368,7 +375,7 @@ function fileBox(side) {
     '<div class="file-info"><div class="label">' + t(side) + '</div><strong dir="auto">' + esc(file.name) + '</strong></div>' +
     '<button class="square" id="' + side + 'Paste"></button>' +
     '<button class="border" id="' + side + 'Pick">' + icon('up') + t('change') + '</button>' +
-    '<input type="file" accept=".json,.arb,.js,.mjs,.cjs,.ts,.mts,.cts,.php,.yml,.yaml,.xml" multiple hidden id="' + side + 'File">');
+    '<input type="file" accept=".json,.arb,.js,.mjs,.cjs,.ts,.mts,.cts,.php,.yml,.yaml,.xml,.strings" multiple hidden id="' + side + 'File">');
   button(side + 'Paste', 'edit', t('paste') + ' · ' + t(side));
   $(side + 'Paste').onclick = () => rawEditor(side);
   $(side + 'Pick').onclick = () => $(side + 'File').click();
@@ -376,8 +383,8 @@ function fileBox(side) {
     if (!f) return;
     try {
       if (f.size > 5000000) throw new Error(t('limit'));
-      const text = new TextDecoder('utf-8', { fatal: true }).decode(await f.arrayBuffer());
-      if (load(side, text, f.name) && $('modal').open) $('modal').close();
+      const { text, encoding } = decode(await f.arrayBuffer(), formatOf(f.name));
+      if (load(side, text, f.name, false, encoding) && $('modal').open) $('modal').close();
     } catch (e) {
       const error = t('error') + ' ' + e.message;
       if ($('modal').open && $('invalid')) $('invalid').textContent = error;
@@ -432,10 +439,12 @@ function render() {
     const [source, target] = readPair(files.source.text, files.target.text, optionsFor(files));
     data = { source, target };
   }
-  const errors = result.issues.filter(i => i.severity === 'error').length;
-  const warns = result.issues.length - errors;
+  const errors = result.issues.filter(isBroken).length;
+  const absent = result.issues.filter(i => i.code === 'missing').length;
+  const warns = result.issues.length - errors - absent;
   html('summary', '<span>' + result.checked + ' ' + t('keys') + '</span>' +
-    '<span class="stat err">' + errors + ' ' + (errors === 1 && lang ? 'error' : t('issues')) + '</span>' +
+    '<span class="stat err">' + errors + ' ' + t('broken') + '</span>' +
+    '<span class="stat miss">' + absent + ' ' + t('missingShort') + '</span>' +
     '<span class="stat warn">' + warns + ' ' + (warns === 1 && lang ? 'warning' : t('warnings')) + '</span>' +
     '<div class="spacer"></div><button id="undo" class="quiet" ' + (files.target.undone.length ? '' : 'disabled') + '>' + icon('undo') + t('undo') + '</button>' +
     '<label class="format"><span>' + t('format') + '</span><select id="syntax" aria-label="' + t('format') + '">' +
@@ -459,7 +468,7 @@ function refresh() {
   const by = $('filter').value;
   filtered = result.issues.filter(issue => (by === 'all' || issue.code === by) &&
     (!query || [name(issue), issue.pointer, display(from('source', issue)), display(from('target', issue))]
-      .some(x => x?.toLowerCase().includes(query))));
+      .some(x => x?.toLowerCase().includes(query)))).sort((a, b) => rank(a) - rank(b));
   if (!filtered.some(i => id(i) === active)) active = id(filtered[0]);
   $('count').textContent = filtered.length;
   html('list', filtered.map((issue, i) =>
@@ -620,7 +629,7 @@ $('report').onclick = () => download('dizelint-report.json', JSON.stringify(pair
 })), null, 2));
 $('download').onclick = () => {
   const file = files.target.name.split('/').at(-1);
-  download(file.slice(0, -extension(file).length) + '.checked' + extension(file), files.target.text);
+  download(file.slice(0, -extension(file).length) + '.checked' + extension(file), encode(files.target.text, files.target.encoding));
   files.target.saved = files.target.text;
   renderLanguages();
 };

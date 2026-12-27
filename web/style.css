@@ -49,7 +49,9 @@ header {background: #fff; border-bottom: 1px solid var(--edge)}
 #summary {gap: 20px; min-height: 66px; font-size: 12px; font-weight: 700; color: var(--muted)}
 #summary>span:first-child {color: #37415b}
 .stat:before {content: ""; display: inline-block; background: #dc5266; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px}
+.stat.miss:before {background: #8b93a8}
 .stat.warn:before {background: #e29825}
+.card small .broken {color: #c03349; font: inherit; font-weight: 700}
 .format {gap: 8px}
 #languages {margin-top: 18px; padding: 16px 20px 18px}
 #languages select {max-width: 260px}
