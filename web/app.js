@@ -2,6 +2,7 @@ import { check, countMessages, emptyCatalog, formatOf, holdsCatalog, localeOf, r
 import { applySuggestion, ManualEdit, write } from '../lib/write.js';
 import { simpleTokens } from '../lib/tokens.js';
 import { absentFile, isCatalogPath, languagesIn, pairCatalogs, progress } from '../lib/pairs.js';
+import { describeProblems, GitHubError, linkTo, openRepository, parseRepository } from '../lib/github.js';
 import { icon } from './ui.js';
 import turkish from './tr.json';
 import english from './en.json';
@@ -135,9 +136,12 @@ function load(side, text, filename, typed) {
 }
 
 // Read only the files that belong to a pair. "found" maps paths to File objects.
-async function openMany(found, language) {
+async function openMany(found, language, repository) {
   try {
-    const paths = [...found.keys()].filter(path => isCatalogPath(path) && !/(?:^|\/)(?:node_modules|\.[^/]*)\//.test(path));
+    let paths = [...found.keys()].filter(path => isCatalogPath(path) && !/(?:^|\/)(?:node_modules|\.[^/]*)\//.test(path));
+    // Test data of a repository is broken on purpose.
+    const real = repository && !repository.folder ? paths.filter(path => !/(?:^|\/)(?:tests?|__tests__|__mocks__|fixtures?|spec|e2e|dist|vendor)\//i.test(path)) : [];
+    if (real.length) paths = real;
     const languages = language ? [language] : languagesIn(paths);
     toast(t('checking') + '…');
     const entries = new Map();
@@ -160,7 +164,9 @@ async function openMany(found, language) {
     }
     let source;
     for (source of languages) {
-      for (const { source: from, target, locale, sourceLocale, absent } of pairCatalogs(paths, source).pairs) {
+      const matched = pairCatalogs(paths, source).pairs;
+      await prepare([...new Set(matched.flatMap(pair => pair.absent ? [pair.source] : [pair.source, pair.target]))].map(path => () => read(path)), repository);
+      for (const { source: from, target, locale, sourceLocale, absent } of matched) {
         const pair = { source: await catalog(from), target: absent ? entry(target, blank(target), true) : await catalog(target), locale, sourceLocale };
         if (pair.source && pair.target) list.push(pair);
       }
@@ -170,10 +176,77 @@ async function openMany(found, language) {
     if (dirty() && !confirm(t('discard'))) { toast(''); return render(); }
     if (!await analyseAll(list)) return;
     const used = paths.filter(path => formatOf(path) !== 'js' || holds.get(path));
-    folder = { found, source, languages: languagesIn(used) };
+    folder = { found, source, languages: languagesIn(used), repository };
     show(list);
     toast('');
-  } catch (error) { toast(error.message); }
+    return true;
+  } catch (error) { toast(error instanceof GitHubError ? explain(error) : error.message); }
+}
+
+function explain({ code, detail }) {
+  return t('github_' + code) + (code === 'limit' && detail ? ' ' + detail.toLocaleTimeString(lang ? 'en' : 'tr', { hour: '2-digit', minute: '2-digit' }) : '');
+}
+
+// Files from GitHub arrive one by one, so ask for several at a time.
+async function prepare(tasks, repository) {
+  if (repository && tasks.length > 1500) throw new GitHubError('large');
+  let next = 0, done = 0;
+  await Promise.all(Array.from({ length: repository ? 12 : 1 }, async () => {
+    while (next < tasks.length) {
+      await tasks[next++]();
+      if (repository) toast(t('downloading') + ' ' + ++done + ' / ' + tasks.length);
+    }
+  }));
+}
+
+async function openGitHub(address) {
+  const wanted = parseRepository(address);
+  if (!wanted) { toast(t('github_address')); return false; }
+  toast(t('checking') + '…');
+  try {
+    const { files: found, ...repository } = await openRepository(wanted);
+    return await openMany(found, undefined, repository);
+  } catch (error) { toast(error instanceof GitHubError ? explain(error) : error.message); return false; }
+}
+
+function askGitHub() {
+  open(t('github'), '<p>' + t('github_about') + '</p><label class="label" for="address">' + t('github_label') + '</label>' +
+    '<input class="address" id="address" type="text" autocomplete="off" spellcheck="false" placeholder="owner/name">' +
+    '<div class="row examples">' + ['TeamNewPipe/NewPipe', 'KevinVandy/material-react-table', 'element-plus/element-plus'].map(name =>
+      '<button class="border" data-name="' + name + '">' + name + '</button>').join('') + '</div>' +
+    '<p role="alert" id="invalid"></p><div class="row"><div class="spacer"></div><button class="primary" id="go">' + icon('github') + t('github_go') + '</button></div>');
+  const go = async () => {
+    $('go').disabled = true;
+    $('invalid').textContent = t('checking') + '…';
+    const opened = await openGitHub($('address').value);
+    // The dialog may have been closed or replaced meanwhile.
+    if (!$('go')) return;
+    if (opened) $('modal').close();
+    else { $('invalid').textContent = $('toast').textContent; $('go').disabled = false; }
+  };
+  $('go').onclick = go;
+  $('address').onkeydown = event => { if (event.key === 'Enter') go(); };
+  for (const example of document.querySelectorAll('.examples button')) example.onclick = () => { $('address').value = example.dataset.name; go(); };
+  $('address').focus();
+}
+
+function tellMaintainers() {
+  const { repository } = folder;
+  const problems = describeProblems(repository, pairs.filter(pair => !pair.target.absent).map(pair => {
+    // Links need the line numbers of the published file, not of an edited one.
+    let issues = [];
+    try { issues = check(pair.source.text, pair.target.saved, optionsFor(pair)).issues; } catch { /* shown on the page */ }
+    return { path: pair.target.name, sourcePath: pair.source.name, locale: pair.locale, issues };
+  }));
+  if (!problems.count) return toast(t('github_clean'));
+  open(t('tell') + ' · ' + problems.count, '<p>' + t('tell_about') + '</p><textarea id="raw" readonly></textarea><div class="row"><a href="' +
+    esc(linkTo(repository) + '/issues') + '" target="_blank" rel="noopener noreferrer">' + t('tell_issues') + '</a><div class="spacer"></div><button class="primary" id="copy">' + t('copy') + '</button></div>');
+  $('raw').value = '# ' + problems.title + '\n\n' + problems.text;
+  $('copy').onclick = async () => {
+    $('raw').select();
+    try { await navigator.clipboard.writeText($('raw').value); } catch { document.execCommand('copy'); }
+    $('copy').textContent = t('copied');
+  };
 }
 
 // Take everything from the event before the first await, the browser clears it afterwards.
@@ -232,6 +305,12 @@ function renderLanguages() {
     .sort((a, b) => a.name.localeCompare(b.name, lang ? 'en' : 'tr'));
   $('languagesTitle').textContent = t('languages');
   $('languagesCount').textContent = cards.length;
+  const repository = folder?.repository;
+  $('repository').hidden = !repository;
+  if (repository) {
+    $('repository').textContent = repository.owner + '/' + repository.name;
+    $('repository').href = linkTo(repository);
+  }
   html('cards', cards.map(card => '<button class="card' + (card.percent === 100 && !card.unreadable ? ' full' : '') +
     '" data-code="' + esc(card.code) + '" aria-pressed="' + (card.code === files.locale) + '">' +
     '<span class="card-top"><strong>' + esc(card.name) + '</strong>' + (card.changed ? '<i title="' + t('changed') + '" aria-label="' + t('changed') + '"></i>' : '') +
@@ -243,6 +322,8 @@ function renderLanguages() {
   $('fileSelect').setAttribute('aria-label', t('file'));
   html('fileSelect', own.map(pair => '<option value="' + pairs.indexOf(pair) + '">' + esc(pair.target.name) + ' · ' +
     (pair.error ? t('unreadable') : pair.target.absent ? t('newFile') : pair.result.issues.length) + '</option>').join(''));
+  $('tell').hidden = !repository;
+  html('tell', icon('github') + t('tell'));
   $('fileSelect').value = pairs.indexOf(files);
   $('sourceLanguage').hidden = !folder;
   if (folder) {
@@ -335,7 +416,7 @@ function render() {
   $('reset').hidden = sample && !dirty();
   $('lang').innerHTML = icon('globe') + (lang ? 'TR' : 'EN');
   $('lang').title = lang ? 'Türkçe' : 'English';
-  for (const [id, symbol] of Object.entries({ reset: 'undo', help: 'help', privacy: 'lock', folder: 'folder', report: 'csv', download: 'down' })) {
+  for (const [id, symbol] of Object.entries({ reset: 'undo', help: 'help', privacy: 'lock', github: 'github', folder: 'folder', report: 'csv', download: 'down' })) {
     html(id, icon(symbol) + t(id));
   }
   $('licenses').textContent = 'DizeLint ' + VERSION + ' · ' + t('licenses');
@@ -475,6 +556,12 @@ function detail() {
     '<button class="square" id="prev"></button><button class="square" id="next"></button></div>' +
     '<h2 class="key">' + esc(name(issue)) + '</h2>' + sentence('source') + sentence('target') +
     '<div id="action">' + (message ? '<div class="hint">' + message + '</div>' : '') + '</div>');
+  if (folder?.repository && !files.target.absent) {
+    const file = files[side], line = side === 'source' ? issue.sourceLine : issue.line;
+    // An edited file has other line numbers than the published one.
+    $('action').insertAdjacentHTML('afterend', '<a class="on-github" target="_blank" rel="noopener noreferrer" href="' +
+      esc(linkTo(folder.repository, 'blob', file.name, file.text === file.saved ? line : undefined)) + '">' + icon('github', 15) + t('github_line') + '</a>');
+  }
   for (const id of ['prev','next']) {
     button(id, id, t(id));
     $(id).disabled = filtered.length === 1;
@@ -552,7 +639,9 @@ $('cards').onclick = e => {
   $('cards').querySelector('[aria-pressed=true]').focus({ preventScroll: true });
 };
 $('fileSelect').onchange = e => view(pairs[e.target.value]);
-$('sourceSelect').onchange = e => openMany(folder.found, e.target.value);
+$('sourceSelect').onchange = e => openMany(folder.found, e.target.value, folder.repository);
+$('github').onclick = askGitHub;
+$('tell').onclick = tellMaintainers;
 $('folder').onclick = () => $('folderInput').click();
 $('folderInput').onchange = e => {
   const list = [...e.target.files];
@@ -569,3 +658,5 @@ window.addEventListener('beforeunload', e => {
   if (dirty()) { e.preventDefault(); e.returnValue = true; }
 });
 render();
+// "index.html#TeamNewPipe/NewPipe" opens a repository, so a result can be shared as a link.
+if (parseRepository(decodeURIComponent(location.hash.slice(1)))) openGitHub(decodeURIComponent(location.hash.slice(1)));

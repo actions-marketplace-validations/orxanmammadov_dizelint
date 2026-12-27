@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; font-src data:; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; font-src data:; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src https://api.github.com https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
 <title>DizeLint · Çeviri denetimi</title>
 <style>/*STYLE*/</style>
 </head>
@@ -21,15 +21,15 @@
   <div class="row head">
     <h1 id="title"></h1><span id="sample" class="badge"></span>
     <div class="spacer"></div><button id="reset" class="quiet"></button>
-    <button class="border" id="folder"></button><input type="file" id="folderInput" webkitdirectory multiple hidden>
+    <button class="border" id="github"></button><button class="border" id="folder"></button><input type="file" id="folderInput" webkitdirectory multiple hidden>
     <button class="border" id="report"></button><button class="primary" id="download"></button>
   </div>
   <section class="inputs">
     <div class="file" id="source"></div><span class="arrow" id="flow"></span><div class="file" id="target"></div>
   </section>
   <section id="languages" aria-labelledby="languagesTitle" hidden>
-    <div class="row"><h2 id="languagesTitle"></h2><span class="count" id="languagesCount"></span><div class="spacer"></div>
-      <select id="fileSelect"></select>
+    <div class="row"><h2 id="languagesTitle"></h2><span class="count" id="languagesCount"></span><a id="repository" target="_blank" rel="noopener noreferrer" hidden></a><div class="spacer"></div>
+      <button class="border" id="tell" hidden></button><select id="fileSelect"></select>
       <label class="format" id="sourceLanguage"><span id="sourceLabel"></span><select id="sourceSelect"></select></label></div>
     <div id="cards"></div>
   </section>

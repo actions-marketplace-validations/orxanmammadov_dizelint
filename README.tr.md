@@ -4,6 +4,12 @@
 
 DizeLint, bir uygulamanın kaynak dil dosyasını (JSON, JavaScript, TypeScript, ARB, Android XML, PHP veya YAML) çevirileriyle karşılaştırır. Örneğin `{{city}}` değişkeni yanlışlıkla `{{şehir}}` olarak çevrildiyse bunu gösterir. Yüzde işaretinin Türkçede sayının önüne alınmasını hata saymaz.
 
+## GitHub projesi denetleme
+
+Sayfada **GitHub projesi** düğmesine bas ve `github.com/sahip/ad` gibi bir adres gir. Projenin bütün dilleri, tamamlanma yüzdeleri ve bozuk metinleri görünür. İndirme veya kurulum gerekmez. **GitHub’da göster** hatalı satırı açar. **Projeye rapor**, bozuk çevirileri satır bağlantılarıyla İngilizce bir metin olarak hazırlar. Göndermeden önce metni kontrol et ve projenin katkı rehberini oku.
+
+Yalnızca herkese açık projeler açılır. Sayfanın interneti kullanan tek bölümü budur, kendi dosyaların gönderilmez. GitHub oturum açmadan saatte 60 isteğe izin verir.
+
 ## Kurulum gerektirmeyen deneme
 
 1. `index.html` dosyasını bilgisayarına indirip tarayıcıda aç. Örnekteki Türkçe çeviride bilerek bırakılmış beş bulgu var.

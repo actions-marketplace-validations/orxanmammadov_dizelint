@@ -8,6 +8,14 @@ For example, translating `{{city}}` as `{{şehir}}` breaks the connection to the
 
 ![DizeLint showing the progress of two languages and proposing a variable correction](preview.png)
 
+## Check a GitHub project
+
+Open the page, choose **GitHub project** and enter an address such as `github.com/owner/name`. DizeLint lists every language of the project with its progress and its broken texts, without a clone or an installation. For a very large project, add its language folder, as in `github.com/owner/name/tree/main/locales`.
+
+**Show on GitHub** opens the line of a finding. **Report for the project** writes the broken translations as Markdown with a link to each line, for you to review and send. Ask someone who speaks the language, and read the contribution guide first. Many projects translate on Weblate or Crowdin and want corrections there.
+
+This works for public projects only and is the only part of the page that uses the network. It asks GitHub for file names and texts of the project. Your own files are not sent. GitHub allows 60 requests per hour without signing in, and opening a project takes two or more. Add `#owner/name` to the address of the page to open a project directly.
+
 ## Try it offline
 
 Download [index.html](index.html), save it locally and open it in a recent browser. The sample has a finished Azerbaijani translation and a Turkish one with five intentional findings. Switch to English with **EN**. Try **Apply suggestion**, then **Undo**.
@@ -40,7 +48,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: orxanmammadov/dizelint@v0.13.0
+      - uses: orxanmammadov/dizelint@v0.14.0
         with:
           source: locales/en.json
           targets: |

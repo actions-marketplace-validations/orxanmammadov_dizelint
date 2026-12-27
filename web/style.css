@@ -113,6 +113,12 @@ footer {font-size: 12px; padding: 13px 0; color: var(--muted)}
 #licenses {font-size: 12px; font-weight: 550; padding-right: 0}
 #toast:not(:empty) {z-index: 5; position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 12px 20px; border-radius: 10px; box-shadow: 0 5px 25px #17204420; max-width: 90vw; overflow-wrap: anywhere}
 dialog {width: min(620px, 94vw); color: var(--ink); border-radius: 16px; box-shadow: 0 15px 60px #242d6620; padding: 26px; border: 0; overflow-wrap: anywhere}
+a {color: var(--accent); overflow-wrap: anywhere}
+#repository {font-size: 13px; font-weight: 600}
+#modal textarea + .row {margin-top: 14px}
+.examples {flex-wrap: wrap; gap: 8px; margin: 14px 0}
+.address {width: 100%; border: 1px solid #d7dce8; border-radius: 10px; padding: 12px 14px; margin: 6px 0}
+.on-github {display: inline-flex; gap: 6px; align-items: center; margin: 14px 0 0; font-size: 13px; font-weight: 600}
 dialog::backdrop {background: #14193466; backdrop-filter: blur(3px)}
 dialog p, pre {margin: 15px 0; line-height: 1.7}
 pre {font-size: 11px; white-space: pre-wrap}
