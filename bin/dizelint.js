@@ -192,7 +192,7 @@ async function unused(pairs, values, config, read, encodings, own) {
       for (const { file, line, text } of first) console.log('  ' + clean(file + ':' + line + '  ' + (text.length > 70 ? text.slice(0, 69) + '…' : text)) + ')'.repeat(text.includes('(') && !text.includes('={') ? 1 : 0));
       if (places.length > first.length) console.log('  … and ' + n(places.length - first.length) + ' more');
     }
-    console.log((count ? '\n' : '') + 'DizeLint · ' + n(count) + ' of ' + n(total) + ' texts are not used by the code' + (translations ? ', with ' + n(translations) + ' translations in ' + languages.size + ' languages' : ''));
+    console.log((count ? '\n' : '') + 'DizeLint · ' + n(count) + ' of ' + n(total) + ' texts are not used by the code' + (translations ? ', with ' + n(translations) + ' translations in ' + (languages.size === 1 ? '1 language' : languages.size + ' languages') : ''));
     if (count) console.log('\nLook through the list first. A text can also be requested by a server or a database.\n  --keep "errors.*"  protects texts that are used elsewhere, also as "keep" in dizelint.config.json\n  --remove           takes the listed texts out of every language' + (sure && never.length ? '\n  --remove --sure    takes out only the ' + n(sure) + ' that were clearly left behind' : ''));
   }
   if (!values.remove) return values.strict && count ? 1 : 0;
@@ -241,9 +241,14 @@ function fixHardcoded(texts, catalog, pairs, read, encodings) {
 // Write an Excel file per language for the people who translate.
 function exportTexts(pairs, wanted, values, history, read) {
   const same = (a, b) => a.toLowerCase().replaceAll('_', '-') === b.toLowerCase().replaceAll('_', '-'), labels = [...new Set(pairs.map(labelOf))].sort();
+  // "he" also means "he-IL", when that is the only one.
+  wanted = wanted.map(name => {
+    const near = labels.filter(label => label.toLowerCase().split(/[-_]/)[0] === name.toLowerCase());
+    return !labels.some(label => same(label, name)) && near.length === 1 ? near[0] : name;
+  });
   const unknown = wanted.find(name => !labels.some(label => same(label, name)));
   if (unknown !== undefined) throw new Error('No language ' + unknown + ' here. There ' + (labels.length === 1 ? 'is ' : 'are ') + labels.join(', '));
-  let problems = 0;
+  let problems = 0, written = 0;
   for (const label of labels.filter(label => !wanted.length || wanted.some(name => same(name, label)))) {
     const rows = [];
     let left = 0;
@@ -262,13 +267,14 @@ function exportTexts(pairs, wanted, values, history, read) {
       }
     }
     const file = 'translations-' + label.replace(/[^\w-]+/g, '-') + '.xlsx', n = value => value.toLocaleString('en') + (value === 1 ? ' text' : ' texts');
-    const more = left ? ', ' + n(left) + ' need a change in the file itself' : '';
+    const more = left ? ', ' + n(left) + (left === 1 ? ' needs' : ' need') + ' a change in the file itself' : '';
     if (!rows.length) { console.log(label + ': nothing to translate' + more); continue; }
     if (existsSync(file)) throw new Error(file + ' is already here. Import it, or delete it first');
     writeFileSync(file, Buffer.concat(toSheet(rows, label)));
+    written++;
     console.log(file + ': ' + n(rows.length) + more);
   }
-  if (!problems) console.log('\nFill in the column "Translation" and run "dizelint import" with the file. Nothing else has to change.');
+  if (written) console.log('\nFill in the column "Translation" and run "dizelint import" with the file. Nothing else has to change.');
   return problems ? 2 : 0;
 }
 

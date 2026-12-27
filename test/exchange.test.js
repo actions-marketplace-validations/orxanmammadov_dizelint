@@ -43,10 +43,13 @@ test('the notes tell what a translator has to keep', () => {
 });
 test('import refuses what would break the app', async () => {
   const pairs = [{ source: 'en.json', target: 'tr.json', locale: 'tr' }], files = { 'en.json': '{"a":"Hi {name}","b":["One"],"c":"New"}', 'tr.json': '{"b":["Bir"]}' };
-  const row = (key, original, translation, file = 'tr.json') => ({ line: 2, key, original, translation, file, language: 'tr' });
-  const result = applyRows([row('/a', 'Hi {name}', 'Selam {ad}'), row('/b/0', 'One', 'Tek'), row('/c', 'Old', 'Eski'), row('/d', 'x', 'y'), row('/a', 'Hi {name}', 'x', '../../.bashrc'), row('/a', 'Hi {name}', ''), row('/a', 'Hi {name}', 'Selam {name}')], pairs, path => files[path]);
+  let line = 1;
+  const row = (key, original, translation, file = 'tr.json') => ({ line: ++line, key, original, translation, file, language: 'tr' });
+  const result = applyRows([row('/a', 'Hi {name}', 'Selam {ad}'), row('/b/0', 'One', 'Tek'), row('/c', 'Old', 'Eski'), row('/d', 'x', 'y'), row('/a', 'Hi {name}', 'x', '../../.bashrc'), row('/a', 'Hi {name}', '')], pairs, path => files[path]);
   assert.deepEqual(result.refused.map(({ key, reason }) => [key, reason]), [['/a', 'Write {name} in place of {ad}'], ['/c', 'the original text changed since the export'], ['/d', 'the original text is gone'], ['/a', 'this project has no file ../../.bashrc for tr']]);
-  assert.deepEqual([result.done, result.same, [...result.files.keys()], JSON.parse(result.files.get('tr.json'))], [2, 1, ['tr.json'], { b: ['Tek'], a: 'Selam {name}' }]);
+  assert.deepEqual([result.done, result.same, [...result.files]], [1, 1, [['tr.json', '{"b":["Tek"]}']]]);
+  const again = applyRows([row('/a', 'Hi {name}', 'Selam {name}'), row('/c', 'New', 'Yeni')], pairs, path => files[path]);
+  assert.deepEqual([again.done, again.refused, JSON.parse(again.files.get('tr.json'))], [2, [], { b: ['Bir'], a: 'Selam {name}', c: 'Yeni' }]);
 });
 test('a new Rails file starts with its language', () => {
   const source = 'en:\n  a:\n    b: Hi\n    c: Bye\n', options = { format: 'yaml', locale: 'pt-BR', sourceLocale: 'en' }, first = write(source, '\n', options, ['a', 'b'], "D'água");
@@ -67,6 +70,7 @@ test('export and import on the command line', async t => {
   assert.match(saved.stdout, /de: nothing to translate\ntranslations-tr\.xlsx: 4 texts/);
   assert.match(run('export', 'tr').stderr, /already here/);
   assert.match(run('export', 'fr').stderr, /No language fr here/);
+  assert.match(run('export', 'de-at').stderr, /No language de-at here/);
   const answers = { '/hi': 'Selam {{name}}', '/title': 'Yeni dosya', '/One file/msgstr[0]': '%d dosya', '/One file/msgstr[1]': 'dosyalar' };
   const filled = (await fromSheet(readFileSync(file))).map(row => ({ ...row, note: '', translation: answers[row.key] }));
   assert.deepEqual(filled.map(({ key, original }) => [key, original]), [['/hi', 'Hi {{name}}'], ['/title', 'New file'], ['/One file/msgstr[0]', '%d files'], ['/One file/msgstr[1]', '%d files']]);

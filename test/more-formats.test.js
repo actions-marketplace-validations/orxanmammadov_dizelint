@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { findUses } from '../lib/usage.js';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -146,4 +147,10 @@ test('the command finds and corrects all of them in a folder', t => {
   assert.match(readFileSync(join(root, 'R.tr.resx'), 'utf8'), /Selam \{0\} orada/);
   assert.equal(run('locale/tr/LC_MESSAGES/a.po').status, 0);
   assert.equal(run().status, 0);
+});
+
+test('texts of .NET code count as used', () => {
+  const uses = findUses([['A.cs', 'string x = Resources.Save_as; resources.ApplyResources(this.btnOk, "btnOk");'], ['M.vb', 'Dim a = My.Resources.Hello']]);
+  const used = key => !!uses.use([key], 'Resources.resx');
+  assert.deepEqual(['Save as', 'btnOk.Text', '$this.Text', 'Hello', 'btnGone.Text', 'Never'].map(used), [true, true, true, true, false, false]);
 });
