@@ -25,7 +25,7 @@ test('unused lists the texts that no code uses, and changes nothing', t => {
   assert.match(result.stdout, /l\/en\.json:4 {2}old\.a {2}"First"/);
   assert.match(result.stdout, /l\/en\.json:8 {2}cart\.gone {2}"Gone"/);
   assert.doesNotMatch(result.stdout, /title|cart\.total/);
-  assert.match(result.stdout, /5 of 7 texts are not used by the code, with 4 translations in 1 languages/);
+  assert.match(result.stdout, /5 of 7 texts are not used by the code, with 4 translations in 1 language/);
   assert.equal(p.read('l/en.json'), en);
   assert.equal(p.run('unused', '--strict').status, 1);
   assert.deepEqual(JSON.parse(p.run('unused', '--format', 'json').stdout)[0].unused.map(text => text.pointer), ['/old/a', '/old/b', '/cart/gone', '/day_one', '/day_other']);
@@ -114,7 +114,7 @@ test('removes a text of a string catalog with all of its languages', t => {
   const file = (...entries) => '{\n  "sourceLanguage" : "en",\n  "strings" : {\n' + entries.join(',\n') + '\n  },\n  "version" : "1.0"\n}\n';
   const used = [entry('%1$lld of %2$@', '%1$lld von %2$@'), entry('Save', 'Sichern')];
   const p = project(t, { 'App/Localizable.xcstrings': file(used[0], entry('Old one', 'Alt'), used[1], entry('Last', 'Letzte')), 'App/A.swift': 'Text("\\(items.filter { $0 == "a)" }.count) of \\(name ?? "none")"); Text("Save")' });
-  assert.match(p.run('unused').stdout, /2 of 4 texts are not used by the code, with 2 translations in 1 languages/);
+  assert.match(p.run('unused').stdout, /2 of 4 texts are not used by the code, with 2 translations in 1 language/);
   assert.match(p.run('unused', '--remove').stderr, /removed 2 texts from 1 files/);
   assert.equal(p.read('App/Localizable.xcstrings'), file(...used));
 });

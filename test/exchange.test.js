@@ -22,7 +22,7 @@ test('a sheet keeps every text as it is', async () => {
 test('reads what Excel writes', async () => {
   // Excel compresses its files, shares texts, leaves out empty cells and moves nothing else.
   const parts = { 'xl/sharedStrings.xml': '<sst><si><t>Key</t></si><si><t>Translation</t></si><si><r><t>Sel</t></r><r><rPr/><t xml:space="preserve">am </t></r><rPh><t>x</t></rPh></si><si><t>Original</t></si><si><t>File</t></si><si><t>Language</t></si><si><t/></si></sst>',
-    'xl/worksheets/sheet1.xml': '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="C1" t="s"><v>1</v></c><c r="D1" t="s"><v>3</v></c><c r="E1" t="s"><v>4</v></c><c r="F1" t="s"><v>5</v></c></row><row r="2" /><row r="3"><c r="A3" t="str"><f>"/a"</f><v>/a</v></c><c r="B3" s="1"/><c r="C3" t="s"><v>2</v></c><c r="D3"><v>5</v></c></row></sheetData></worksheet>' };
+    'xl/worksheets/sheet1.xml': '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="C1" t="s"><v>1</v></c><c r="D1" t="s"><v>3</v></c><c r="E1" t="s"><v>4</v></c><c r="F1" t="s"><v>5</v></c></row><row r="2" /><x:row r="3"><c r="A3" t="str"><f>"/a"</f><v>/a</v></c><c r="B3" s="1"/><c r="C3" t="s"><v>2</v></c><c r="D3"><v>5</v></c><c r="E3" t="e"><v>#NAME?</v></c><c r="F3" t="b"><v>1</v></c></x:row></sheetData></worksheet>' };
   const chunks = [], directory = [];
   let offset = 0;
   for (const [path, text] of Object.entries(parts)) {
@@ -33,7 +33,7 @@ test('reads what Excel writes', async () => {
   }
   const end = Buffer.alloc(22);
   end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(2, 10); end.writeUInt32LE(offset, 16);
-  assert.deepEqual(await fromSheet(Buffer.concat([...chunks, ...directory, end])), [{ line: 3, original: '5', translation: 'Selam ', key: '/a', file: '', language: '' }]);
+  assert.deepEqual(await fromSheet(Buffer.concat([...chunks, ...directory, end])), [{ line: 3, original: '5', translation: 'Selam ', key: '/a', file: '', language: 'TRUE' }]);
 });
 test('the notes tell what a translator has to keep', () => {
   assert.deepEqual(rows('{"a":"Hi {{name}}","b":"Bye {x}","c":"{n, plural, one {# day} other {# days}}"}', '{"b":"Hoşça kal {y}"}', {}).rows.map(({ key, translation, note }) => [key, translation, note]),
