@@ -21,9 +21,9 @@ DizeLint · 79 languages, compared with src/lang/en.json
 
 201 broken translations. The app may show a wrong text or an error there.
 
-  src/lang/ar-SY.json:580  {here} was written as {0}  (this text is broken in 19 more languages)
-    original        You can get API Username and API Key from {here}.
-    Arabic (Syria)  يمكنك الحصول على اسم مستخدم API ومفتاح API من {0}.
+  src/lang/bn.json:1047  {documentation} is missing  (this text is broken in 10 more languages)
+    original  How to get the Trigger ID and API Keys is explained in the {documentation}
+    Bangla    ট্রিগার আইডি এবং এপিআই কী কীভাবে পাবেন তা {ডকুমেন্টেশন}-এ ব্যাখ্যা করা হয়েছে
 ```
 
 No Node.js? [Open the page](https://orxanmammadov.github.io/dizelint/) and enter the address of a GitHub project, or open a folder. Your own files stay on your device.
