@@ -2,7 +2,8 @@ import { check, countMessages, emptyCatalog, formatOf, holdsCatalog, localeOf, r
 import { applySuggestion, ManualEdit, pluralOutline, removeExtra, write } from '../lib/write.js';
 import { simpleTokens, usesIcu } from '../lib/tokens.js';
 import { absentFile, isCatalogPath, isStringCatalog, languagesIn, pairCatalogs, progress } from '../lib/pairs.js';
-import { followSource, outdated, suspects, unchangedSince, wordDiff } from '../lib/outdated.js';
+import { question, readAnswer } from '../lib/meaning.js';
+import { differentVersions, followSource, outdated, suspects, unchangedSince, wordDiff } from '../lib/outdated.js';
 import { changesOf, describeProblems, earlierPath, fileAt, GitHubError, linkTo, openRepository, parseRepository } from '../lib/github.js';
 import { catalogPairs } from '../lib/xcstrings.js';
 import { decode, encode } from '../lib/encoding.js';
@@ -119,6 +120,7 @@ function stillOutdated(pair) {
   const [source, target] = readPair(pair.source.text, pair.target.text, optionsFor(pair));
   return pair.past.found.flatMap(({ path, node, current, before, since }) => {
     const own = nodeIn(target, path);
+    if (folder?.same?.has(JSON.stringify([before, current.value]))) return [];
     return own?.value === node.value ? [outdated(path, own, { ...current, line: nodeIn(source, path)?.line ?? current.line }, before, since)] : [];
   });
 }
@@ -709,78 +711,167 @@ async function scanCode() {
   } catch (error) { toast(error instanceof GitHubError ? explain(error) : error.message); }
 }
 
+// Runs a few tasks at a time.
+function limiter(size) {
+  const waiting = [];
+  let running = 0;
+  return async task => {
+    if (running >= size) await new Promise(resolve => waiting.push(resolve));
+    else running++;
+    try { return await task(); }
+    finally { if (waiting.length) waiting.shift()(); else running--; }
+  };
+}
+
+// Files whose history was not read yet.
+const unread = () => [...new Set(pairs.filter(pair => !pair.past && !pair.error && !pair.target.absent).map(pair => pair.source))];
+
 // Compare the source with its earlier versions to find translations that nobody updated, in every language.
 async function readPast() {
-  const own = folder, { repository } = own;
-  const all = [...new Set(pairs.map(pair => pair.source))];
-  // Every source file takes requests from the small number that GitHub allows.
-  const sources = all.length > 12 ? [files.source] : all;
-  try {
-    toast(t('checking') + '…');
-    const works = [];
-    for (const source of sources) {
-      const own = pairs.filter(pair => pair.source === source && !pair.error && !pair.target.absent), options = optionsFor(own[0] ?? { source, target: source });
-      if (own.length) works.push({ source, own, options, versions: await changesOf(repository, source.name), tree: readPair(source.saved, blank(source.name), { ...options, locale: undefined })[0] });
-    }
-    // Versions arrive in any order, but have to be read from new to old.
-    await prepare(works.flatMap(work => {
-      const { source, options, versions } = work, waiting = new Map(), order = work.order = [];
-      let next = 0;
-      work.history = followSource(work.tree);
-      return versions.map(({ id, path }, i) => async () => {
-        const data = await fileAt(repository, id, path);
-        let tree = null;
-        try { if (data) tree = readPair(decode(data, options.format).text, blank(source.name), { ...options, locale: undefined })[0]; } catch { /* unreadable at that time */ }
-        waiting.set(i, tree);
-        for (; waiting.has(next); next++) {
-          const ready = waiting.get(next);
-          waiting.delete(next);
-          if (!ready) continue;
-          order.push(versions[next].id);
-          work.history.add(ready, versions[next].id);
-        }
+  const project = folder, { repository } = project, slots = limiter(12);
+  let loaded = 0, cut;
+  const load = (id, path) => slots(async () => {
+    const data = await fileAt(repository, id, path);
+    toast(t('downloading') + ' ' + ++loaded);
+    return data;
+  });
+  const parent = path => path.slice(0, Math.max(0, path.lastIndexOf('/')));
+  // GitHub allows few questions, so a folder with many source files is asked about once.
+  const byFolder = Map.groupBy ? Map.groupBy(unread(), source => parent(source.name)) : unread().reduce((map, source) => map.set(parent(source.name), [...map.get(parent(source.name)) ?? [], source]), new Map());
+  const groups = [...byFolder].flatMap(([path, sources]) => path && sources.length > 3 ? [{ path, sources, shared: true }] : sources.map(source => ({ path: source.name, sources: [source] })));
+  // Start with the file on screen, then with the folders that hold most.
+  groups.sort((a, b) => b.sources.includes(files.source) - a.sources.includes(files.source) || b.sources.length - a.sources.length);
+
+  async function readSource(source, group, versions) {
+    const own = pairs.filter(pair => pair.source === source && !pair.error && !pair.target.absent), options = optionsFor(own[0]), empty = blank(source.name);
+    const parse = data => { try { return data === null ? null : readPair(typeof data === 'string' ? data : decode(data, options.format).text, empty, { ...options, locale: undefined })[0]; } catch { return null; } };
+    const then = (name, path) => group.shared ? earlierPath(name, group.path + '/', path + '/') : earlierPath(name, source.name, path);
+    const tree = readPair(source.saved, empty, { ...options, locale: undefined })[0], history = followSource(tree), order = [];
+    const add = (tree, i) => { if (tree) { order.push(versions[i].id); history.add(tree, versions[i].id); } };
+    if (group.shared) {
+      const different = await differentVersions(versions.length, async i => {
+        const data = await load(versions[i].id, then(source.name, versions[i].path));
+        try { return data && decode(data, options.format).text; } catch { return null; }
       });
-    }), repository);
-    const shared = new Map();
-    await prepare(works.flatMap(({ source, own, versions, order, tree, history: { changes } }) => own.map(pair => async () => {
+      for (const [i, text] of different) add(parse(text), i);
+    } else {
+      // Versions arrive in any order, but have to be read from new to old.
+      const waiting = new Map();
+      let next = 0;
+      await Promise.all(versions.map(async ({ id, path }, i) => {
+        waiting.set(i, parse(await load(id, path)));
+        for (; waiting.has(next); next++) { add(waiting.get(next), next); waiting.delete(next); }
+      }));
+    }
+    const commits = new Map(versions.map(version => [version.id, version])), shared = new Map(), found = new Map();
+    await Promise.all(own.map(async pair => {
       const options = optionsFor(pair), [, target] = readPair(source.saved, pair.target.saved, options);
-      const found = suspects(tree, target, changes);
-      const commits = new Map(versions.map(version => [version.id, version]));
-      const kept = await unchangedSince(found, order, async id => {
-        const key = id + ':' + pair.target.name;
-        const { path, parent } = commits.get(id);
+      const kept = await unchangedSince(suspects(tree, target, history.changes), order, async id => {
+        const { path, parent } = commits.get(id), key = id + ':' + pair.target.name;
         if (!parent) return null;
-        const load = shared.get(key) ?? fileAt(repository, parent, earlierPath(pair.target.name, source.name, path));
-        // All languages of a string catalog are in one file.
-        if (source === pair.target) shared.set(key, load);
-        const data = await load;
+        const data = await (shared.get(key) ?? shared.set(key, load(parent, source === pair.target ? then(source.name, path) : then(pair.target.name, path))).get(key));
+        // All languages of a string catalog are in one file, other files are read once.
+        if (source !== pair.target) shared.delete(key);
         try { return data && readPair(source.saved, decode(data, options.format).text, options)[1]; } catch { return null; }
       });
-      const dates = new Map(versions.map(({ id, date }) => [id, date]));
-      pair.past = { first: versions.at(-1)?.date, found: kept.map(item => ({ ...item, since: dates.get(item.id) })) };
-    })), repository);
-    if (folder !== own) return;
-    for (const { own } of works) own.forEach(analyse);
-    if (!files.result.issues.some(issue => issue.code === 'outdated')) files = pairs.find(pair => pair.result.issues.some(issue => issue.code === 'outdated')) ?? files;
-    resetFilters();
-    render();
-    if (files.result.issues.some(issue => issue.code === 'outdated')) { $('filter').value = 'outdated'; refresh(); }
-    toast('');
-  } catch (error) { toast(error instanceof GitHubError ? explain(error) : error.message); }
+      found.set(pair, { first: versions.at(-1)?.date, found: kept.map(item => ({ ...item, since: commits.get(item.id).date })) });
+    }));
+    // All languages of a file or none, so an interrupted search can go on later.
+    if (folder === project) for (const [pair, past] of found) pair.past = past;
+  }
+
+  try {
+    toast(t('checking') + '…');
+    for (const group of groups) {
+      if (folder !== project) return;
+      const versions = await changesOf(repository, group.path);
+      cut ??= versions.cut;
+      await Promise.all(group.sources.map(source => readSource(source, group, versions)));
+      if (cut) break;
+    }
+  } catch (error) { cut = error; }
+  if (folder !== project) return;
+  pairs.filter(pair => pair.past).forEach(analyse);
+  const isOld = issue => issue.code === 'outdated';
+  if (!files.result.issues.some(isOld)) files = pairs.find(pair => pair.result.issues.some(isOld)) ?? files;
+  resetFilters();
+  render();
+  if (files.result.issues.some(isOld)) { $('filter').value = 'outdated'; refresh(); }
+  toast(!cut ? '' : cut instanceof GitHubError ? explain(cut) : cut.message);
 }
 
 function renderPast() {
   $('past').hidden = !folder?.repository;
   if (!folder?.repository) return;
-  if (!files.past) {
-    html('past', '<h3>' + t('pastTitle') + '</h3><p>' + t('pastAbout') + '</p><button class="border" id="readPast">' + t('readPast') + '</button>');
-    $('readPast').onclick = async () => { $('readPast').disabled = true; await readPast(); if ($('readPast')) $('readPast').disabled = false; };
-    return;
-  }
-  const own = files.result.issues.filter(issue => issue.code === 'outdated').length, all = pairs.reduce((sum, pair) => sum + pair.result.issues.filter(issue => issue.code === 'outdated').length, 0);
-  html('past', '<h3>' + t('pastTitle') + '</h3><p>' + (all ? all + ' ' + t('pastFound') : t('pastNone')) + ' ' + t('pastFrom') + ' ' + esc(files.past.first ?? '') + '.</p>' +
-    (own ? '<button class="border" id="showPast">' + t('pastShow') + ' (' + own + ')</button>' : ''));
+  const done = pairs.filter(pair => pair.past), left = unread().length, sources = new Set(done.map(pair => pair.source)).size;
+  const old = pair => pair.result.issues.filter(issue => issue.code === 'outdated').length;
+  const own = old(files), all = done.reduce((sum, pair) => sum + old(pair), 0), first = done.map(pair => pair.past.first).filter(Boolean).sort()[0];
+  html('past', '<h3>' + t('pastTitle') + '</h3><p>' + (done.length ? (all ? all + ' ' + t('pastFound') : t('pastNone')) + ' ' + t('pastFrom') + ' ' + esc(first ?? '') + '.' : t('pastAbout')) + '</p>' +
+    (done.length && left ? '<p>' + t('pastPart') + ' ' + sources + ' / ' + (sources + left) + '</p>' : '') +
+    (folder.same?.size ? '<p>' + folder.same.size + ' ' + t('sameHidden') + ' <button class="link" id="showSame">' + t('showAgain') + '</button></p>' : '') +
+    (left ? '<button class="border" id="readPast">' + t(done.length ? 'pastGoOn' : 'readPast') + '</button>' : '') +
+    (own ? '<button class="border" id="showPast">' + t('pastShow') + ' (' + own + ')</button>' : '') +
+    (all ? '<button class="border" id="askMeaning">' + t('askMeaning') + '</button>' : ''));
+  if (left) $('readPast').onclick = async () => { $('readPast').disabled = true; await readPast(); if ($('readPast')) $('readPast').disabled = false; };
   if (own) $('showPast').onclick = () => { $('search').value = ''; $('filter').value = 'outdated'; refresh(); };
+  if (all) $('askMeaning').onclick = askMeaning;
+  if (folder.same?.size) $('showSame').onclick = () => { folder.same = null; done.forEach(analyse); render(); };
+}
+
+// A language model decides whether a new wording means the same. The one in Chrome runs on the device.
+async function askMeaning() {
+  const project = folder, changes = [...new Map(pairs.flatMap(pair => pair.result.issues.filter(issue => issue.code === 'outdated')).map(issue => [JSON.stringify([issue.before, issue.after]), issue])).entries()];
+  const language = (localeOf(files.sourceLocale ?? files.source.name) ?? 'en').split(/[-_]/)[0];
+  const settings = { expectedInputs: [{ type: 'text', languages: [...new Set(['en', language])] }], expectedOutputs: [{ type: 'text', languages: ['en'] }] };
+  let state = 'unavailable';
+  try { state = await globalThis.LanguageModel?.availability(settings) ?? state; } catch { /* not in this browser */ }
+  const finish = same => {
+    if (folder !== project) return;
+    folder.same = new Set([...folder.same ?? [], ...same]);
+    pairs.filter(pair => pair.past).forEach(analyse);
+    $('modal').close();
+    resetFilters();
+    render();
+    if (files.result.issues.some(issue => issue.code === 'outdated')) { $('filter').value = 'outdated'; refresh(); }
+    toast(same.length + ' ' + t('sameHidden'));
+  };
+  const text = question(changes.map(([, issue]) => issue));
+  open(t('askMeaning'), '<p>' + t('meaningAbout') + '</p>' + (state === 'unavailable' ? '' : '<div class="option"><div class="label">' + t('ownModel') + '</div><p class="soft">' + t(state === 'available' ? 'ownModelText' : 'ownModelDownload') + '</p><button class="primary" id="ownModel">' + t('ownModelGo') + '</button></div>') +
+    '<div class="option"><div class="label">' + t('otherModel') + '</div><ol class="steps"><li>' + t('otherCopy') + ' <button class="border" id="copyQuestion">' + t('copyQuestion') + '</button></li><li><label for="answer">' + t('otherPaste') + '</label><textarea id="answer" spellcheck="false" placeholder="1: same&#10;2: changed"></textarea></li></ol>' +
+    '<p role="alert" id="invalid"></p><button class="primary" id="useAnswer">' + t('useAnswer') + '</button></div>');
+  $('copyQuestion').onclick = async () => {
+    try { await navigator.clipboard.writeText(text); }
+    catch { $('answer').value = text; $('answer').select(); document.execCommand('copy'); $('answer').value = ''; }
+    $('copyQuestion').textContent = t('copied');
+  };
+  $('useAnswer').onclick = () => {
+    const answers = readAnswer($('answer').value, changes.length);
+    if (!answers.size) { $('invalid').textContent = t('noAnswer'); return; }
+    finish([...answers].filter(([, same]) => same).map(([index]) => changes[index][0]));
+  };
+  if ($('ownModel')) $('ownModel').onclick = async () => {
+    const control = new AbortController(), button = $('ownModel');
+    button.disabled = true;
+    $('modal').addEventListener('close', () => control.abort(), { once: true });
+    try {
+      const session = await LanguageModel.create({ ...settings, signal: control.signal, monitor: m => m.addEventListener('downloadprogress', e => { button.textContent = t('downloading') + ' ' + Math.round(e.loaded * 100) + '%'; }) });
+      const same = [];
+      for (const [i, [key, issue]] of changes.entries()) {
+        button.textContent = t('checking') + ' ' + (i + 1) + ' / ' + changes.length;
+        // Every text gets a fresh copy, so earlier ones cannot influence it.
+        const copy = await session.clone({ signal: control.signal });
+        if (readAnswer(await copy.prompt(question([issue]), { signal: control.signal }), 1).get(0)) same.push(key);
+        copy.destroy();
+      }
+      session.destroy();
+      finish(same);
+    } catch (error) {
+      if (control.signal.aborted) return;
+      $('invalid').textContent = error.message;
+      button.disabled = false;
+      button.textContent = t('ownModelGo');
+    }
+  };
 }
 
 function renderCode() {

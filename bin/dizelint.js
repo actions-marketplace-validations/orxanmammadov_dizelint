@@ -13,6 +13,8 @@ import { catalogPairs } from '../lib/xcstrings.js';
 import { decode, encode } from '../lib/encoding.js';
 import { readCode } from '../lib/code.js';
 import { keeping, readSources } from '../lib/usage.js';
+import { question, readAnswer } from '../lib/meaning.js';
+import { spawnSync } from 'node:child_process';
 import { excerpts, findOutdated, groupOutdated } from '../lib/history.js';
 
 const help = [
@@ -34,6 +36,8 @@ const help = [
   '  --keep PATTERN               Never remove these keys, as in "errors.*", repeatable',
   '  --outdated                   Find translations of source texts that changed later (reads the Git history)',
   '  --since BRANCH|COMMIT        With --outdated, only source texts that changed after it',
+  '  --judge COMMAND              With --outdated, let a language model decide whether the meaning changed',
+  '                               (the question goes to its standard input, as in --judge "ollama run llama3.2")',
   '  --strict                     Fail on warnings too',
   '  -h, --help                   Show help',
   'Exit 0 = clean or warnings only, 1 = findings, 2 = input/usage error.'
@@ -92,13 +96,29 @@ function findPairs(paths, values, read) {
   return [...new Map(pairs.map(pair => [[pair.source, pair.target, pair.source === pair.target && pair.locale].join('\0'), pair])).values()];
 }
 
+// Ask a program about the meaning of each change, once for all languages. Returns the changes that mean the same.
+function judge(command, issues) {
+  const key = ({ before, after }) => JSON.stringify([before, after]);
+  const changes = [...new Map(issues.map(issue => [key(issue), issue])).values()], same = new Set();
+  for (let start = 0; start < changes.length; start += 40) {
+    const part = changes.slice(start, start + 40);
+    const { status, stdout, error } = spawnSync(command, { shell: true, input: question(part), encoding: 'utf8', stdio: ['pipe', 'pipe', 'inherit'], maxBuffer: 2 ** 26 });
+    if (error || status !== 0) throw new Error('--judge failed, ' + (error?.message ?? 'exit code ' + status));
+    const answers = readAnswer(stdout, part.length);
+    if (!answers.size) throw new Error('--judge gave no answer such as "1: same"');
+    for (const [index, equal] of answers) if (equal) same.add(key(part[index]));
+    if (answers.size < part.length) console.error('DizeLint — no answer for ' + (part.length - answers.size) + ' texts, they stay in the list');
+  }
+  return issue => same.has(key(issue));
+}
+
 function run() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
       syntax: { type: 'string' }, format: { type: 'string', default: 'text' },
       strict: { type: 'boolean' }, only: { type: 'string' }, baseline: { type: 'string' }, locale: { type: 'string' },
-      'source-language': { type: 'string' }, ignore: { type: 'string', multiple: true }, config: { type: 'string' }, prune: { type: 'boolean' }, outdated: { type: 'boolean' }, since: { type: 'string' }, code: { type: 'string', multiple: true }, keep: { type: 'string', multiple: true }, fix: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
+      'source-language': { type: 'string' }, ignore: { type: 'string', multiple: true }, config: { type: 'string' }, prune: { type: 'boolean' }, outdated: { type: 'boolean' }, since: { type: 'string' }, judge: { type: 'string' }, code: { type: 'string', multiple: true }, keep: { type: 'string', multiple: true }, fix: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
     }
   });
   if (values.help) { console.log(help); return 0; }
@@ -128,7 +148,7 @@ function run() {
   const selected = values.only === undefined ? rules : values.only.split(',').map(code => code.trim());
   if (!selected.every(code => rules.includes(code))) throw new Error('Choose from ' + rules.join(', '));
   const history = values.outdated ?? config.outdated ?? (values.only !== undefined && selected.includes('outdated'));
-  if (values.since !== undefined && !history) throw new Error('--since needs --outdated');
+  for (const name of ['since', 'judge']) if (values[name] !== undefined && !history) throw new Error('--' + name + ' needs --outdated');
   if (values.locale !== undefined && localeOf(values.locale) === undefined) throw new Error('Unknown locale ' + values.locale);
   const pairs = findPairs(paths, values, read);
   const previous = values.baseline === undefined ? new Set() : baseline(read(values.baseline));
@@ -195,16 +215,19 @@ function run() {
       problems.add(e instanceof CatalogError ? (e.side === 'source' ? source : target) + ':' + e.line + ' ' + e.detail : e.message);
     }
   }
-  const old = [];
+  let old = [];
   if (history && selected.includes('outdated')) for (const [source, targets] of past) {
     const found = findOutdated(source, targets, { read, decode: (data, format) => decode(data, format).text, since: values.since });
-    for (const { target, options, report, label } of targets) {
-      const issues = (found.get(options) ?? []).filter(i => !previous.has(identity(source, target, i, report.locale)));
-      if (issues.length && values.strict) failed = true;
-      report.issues.push(...issues);
-      old.push(...issues.map(issue => ({ source, label, issue })));
-    }
+    for (const { target, options, report, label } of targets)
+      old.push(...(found.get(options) ?? []).filter(i => !previous.has(identity(source, target, i, report.locale))).map(issue => ({ source, label, issue, report })));
   }
+  if (values.judge !== undefined && old.length) {
+    const same = judge(values.judge, old.map(({ issue }) => issue)), hidden = old.filter(({ issue }) => same(issue));
+    for (const { source, sourceLine, pointer } of groupOutdated(hidden)) console.error('DizeLint — same meaning: ' + clean(source) + ':' + sourceLine + ' ' + clean(pointer));
+    old = old.filter(entry => !hidden.includes(entry));
+  }
+  for (const { issue, report } of old) report.issues.push(issue);
+  if (old.length && values.strict) failed = true;
   if (folder && uses) for (const { source, file, issues } of uses.undefinedKeys(readSources(sources, read), ignoring(values.ignore))) {
     const found = issues.filter(i => selected.includes(i.code) && !previous.has(identity(source, file, i)));
     if (!found.length) continue;

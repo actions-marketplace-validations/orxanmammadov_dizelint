@@ -12,7 +12,7 @@ DizeLint, bir uygulamanın kaynak dil dosyasını (JSON, JavaScript, TypeScript,
 dizelint locales --only outdated
 ```
 
-Tarayıcıda bir GitHub projesi aç ve **Eskimişleri bul** düğmesine bas. Bütün diller, asıl dosyanın tüm geçmişiyle karşılaştırılır. Pull request'lerde Action'a `outdated: 'true'`, `actions/checkout` adımına `fetch-depth: 0` ekle. Araç anlamı değerlendiremez, bu yüzden sonuçlar uyarıdır.
+Tarayıcıda bir GitHub projesi aç ve **Eskimişleri bul** düğmesine bas. Bütün diller, asıl dosyanın tüm geçmişiyle karşılaştırılır. Pull request'lerde Action'a `outdated: 'true'`, `actions/checkout` adımına `fetch-depth: 0` ekle. Araç kelimeleri karşılaştırır, anlamı bilmez. **Anlamı yapay zekâya sor** düğmesi veya komut satırında `--judge "ollama run llama3.2"` değişiklikleri bir dil modeline sorar ve anlamı aynı kalanları gizler. Model yanılabilir, bu yüzden sonuçlar uyarıdır.
 
 ## GitHub projesi denetleme
 

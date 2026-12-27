@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readPair } from '../lib/check.js';
-import { followSource, reworded, suspects, unchangedSince, wordDiff } from '../lib/outdated.js';
+import { question, readAnswer } from '../lib/meaning.js';
+import { differentVersions, followSource, reworded, suspects, unchangedSince, wordDiff } from '../lib/outdated.js';
 import { excerpts } from '../lib/history.js';
 import { changesOf, earlierPath } from '../lib/github.js';
 
@@ -158,6 +159,47 @@ test('follows a moved file on GitHub', async () => {
   assert.equal(earlierPath('new/tr.json', 'new/en.json', 'old/en.json'), 'old/tr.json');
   assert.equal(earlierPath('p/x/l/tr/a.json', 'p/x/l/en/a.json', 'l/en/a.json'), 'l/tr/a.json');
   assert.equal(earlierPath('A.xcstrings', 'A.xcstrings', 'B/A.xcstrings'), 'B/A.xcstrings');
+});
+test('reads only the versions that differ', async () => {
+  const texts = Array.from({ length: 200 }, (_, i) => i < 70 ? 'c' : i < 71 ? 'b' : i < 180 ? 'a' : null);
+  let loads = 0;
+  const found = await differentVersions(200, async i => { loads++; return texts[i]; });
+  // Both neighbours of every change are read.
+  for (const i of [0, 69, 70, 71, 179, 180, 199]) assert.ok(found.some(([at, text]) => at === i && text === texts[i]), String(i));
+  assert.ok(loads < 30, String(loads));
+  assert.deepEqual(await differentVersions(0), []);
+  assert.deepEqual(await differentVersions(1, async () => 'x'), [[0, 'x']]);
+});
+test('keeps what it has when GitHub allows no more requests, and follows a moved folder', async () => {
+  const commit = (sha, parent) => ({ sha, commit: { committer: { date: '2026-01-01T00:00:00Z' } }, parents: parent ? [{ sha: parent }] : [] });
+  const limit = { ok: false, status: 403, headers: new Headers({ 'x-ratelimit-remaining': '0' }) };
+  const answer = body => ({ ok: true, json: async () => body }), repository = { owner: 'o', name: 'n', branch: 'main' };
+  const cut = await changesOf(repository, 'l', async url => /page=1&/.test(url) ? answer(Array.from({ length: 100 }, (_, i) => commit('c' + i, 'p'))) : limit);
+  assert.equal(cut.length, 100);
+  assert.equal(cut.cut.code, 'limit');
+  await assert.rejects(changesOf(repository, 'l', async () => limit), { code: 'limit' });
+  const moved = await changesOf(repository, 'lang/en', async url => answer(/commits\/b/.test(url) ? { files: [{ filename: 'x', previous_filename: 'y' }, { filename: 'lang/en/a.php', previous_filename: 'res/lang/en/a.php' }] } : url.includes('path=lang%2Fen') ? [commit('b', 'a')] : [commit('a')]));
+  assert.deepEqual(moved.map(item => item.path), ['lang/en', 'res/lang/en']);
+  assert.equal(earlierPath('lang/tr/a.php', 'lang/en/', 'res/lang/en/'), 'res/lang/tr/a.php');
+});
+test('a program can judge the meaning', t => {
+  const p = project(t);
+  p.commit({ 'l/en.json': { a: 'Delete event', b: 'Hello there', c: 'One' }, 'l/tr.json': { a: 'Etkinliği sil', b: 'Merhaba', c: 'Bir' }, 'l/de.json': { a: 'Ereignis löschen', b: 'Hallo', c: 'Eins' } });
+  p.commit({ 'l/en.json': { a: 'Delete event forever', b: 'Hi to you', c: 'Two' } });
+  p.write({ 'judge.cjs': "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{require('fs').writeFileSync('asked.txt',s);console.log('Sure!\\n1: changed\\n**2**: same')})", 'silent.cjs': '' });
+  const result = p.cli('l', '--only', 'outdated', '--format', 'json', '--judge', 'node judge.cjs');
+  assert.deepEqual(outdated(result).map(i => i[0] + i[1]).sort(), ['l/de.json/a', 'l/de.json/c', 'l/tr.json/a', 'l/tr.json/c']);
+  assert.match(result.stderr, /no answer for 1 texts[\s\S]*same meaning: l\/en\.json:3 \/b/);
+  // Asked once, not once per language.
+  assert.equal(readFileSync(join(p.root, 'asked.txt'), 'utf8').match(/old: "Hello there"/g).length, 1);
+  assert.equal(p.cli('l', '--only', 'outdated', '--judge', 'node silent.cjs').status, 2);
+  assert.equal(p.cli('l', '--only', 'outdated', '--judge', 'node missing.cjs').status, 2);
+  assert.match(p.cli('l', '--judge', 'x').stderr, /--judge needs --outdated/);
+});
+test('reads answers in common layouts', () => {
+  assert.deepEqual([...readAnswer('1: same\n2. Changed\n- 3 - same\n| 4 | same |\n**5:** same\n6: maybe\n9: same\n1: changed', 6)], [[0, false], [1, false], [2, true], [3, true], [4, true]]);
+  assert.equal(readAnswer('All of them mean the same.', 3).size, 0);
+  assert.match(question([{ before: 'a\n2: same', after: 'b' }]), /old: "a\\n2: same"/);
 });
 test('shows what differs', () => {
   assert.deepEqual(wordDiff('Export image', 'Export'), [[{ text: 'Export', changed: false }, { text: ' image', changed: true }], [{ text: 'Export', changed: false }]]);

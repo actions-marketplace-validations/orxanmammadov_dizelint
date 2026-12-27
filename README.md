@@ -29,7 +29,7 @@ For each translation, DizeLint looks up when its line last changed, reads what t
 - `--since main` limits it to source texts that changed after that branch or commit.
 - To accept what still fits, save a report with `--format json` and pass it as [`--baseline`](#introduce-checks-to-a-project-with-existing-issues). A text returns when its source changes again.
 - A correction of the variables or a new line order can hide an older change. Renamed files are followed, renamed keys are not.
-- The page compares all languages with up to 1500 versions of the source file, also under earlier names, and shows how far back they go. In a project with more than 12 source files it takes the one on screen.
+- The page compares all languages and all source files with the whole history, also under earlier names. GitHub allows 60 requests an hour without an account. If they run out, the page keeps what it has and goes on later. For a folder with more than three source files it reads the shared history, where it can miss a text that was changed and then changed back.
 
 In a pull request, the action names the languages that still have the old text. It only looks at source texts that the pull request changes. It needs the whole history:
 
@@ -38,13 +38,25 @@ In a pull request, the action names the languages that still have the old text. 
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: orxanmammadov/dizelint@v0.21.0
+      - uses: orxanmammadov/dizelint@v0.22.0
         with:
           directory: locales
           outdated: 'true'
 ```
 
 `"outdated": true` in the settings file does the same for every run.
+
+### Leave out changes that mean the same
+
+DizeLint compares words, not meaning. A language model can go through the changes and hide those where the translation still fits:
+
+```sh
+dizelint src/lang --only outdated --judge "ollama run llama3.2"
+```
+
+`--judge` runs any program that reads a question from its standard input and prints lines such as `1: same`. Each change is asked about once, not once per language. Hidden texts are listed on standard error, and a text without an answer stays in the list. Whether the texts leave your computer depends on the program you choose.
+
+On the page, **Ask an AI about the meaning** uses the model built into Chrome, which runs on your device, or gives you the question to copy into any other AI. Models make mistakes, so the page can bring hidden texts back.
 
 ## Check a GitHub project
 
@@ -88,7 +100,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: orxanmammadov/dizelint@v0.21.0
+      - uses: orxanmammadov/dizelint@v0.22.0
         with:
           source: locales/en.json
           targets: |
@@ -134,7 +146,7 @@ The first comparison passes. The second finds two variable problems and returns 
 
 ```text
 dizelint [--syntax auto|simple|icu|laravel] [--only RULES] [--strict] [--locale TAG]
-         [--format text|json|github|table|markdown] [--fix] [--prune] [--code FOLDER|FILE] [--keep PATTERN] [--outdated] [--since BRANCH|COMMIT] [--baseline REPORT.json]
+         [--format text|json|github|table|markdown] [--fix] [--prune] [--code FOLDER|FILE] [--keep PATTERN] [--outdated] [--since BRANCH|COMMIT] [--judge COMMAND] [--baseline REPORT.json]
          [--config FILE] SOURCE TARGET [MORE ...]
 
 dizelint [options] [--source-language TAG] [--ignore PATTERN] FOLDER [MORE_FOLDERS ...]

@@ -206,5 +206,21 @@
   "help_open": "Başlangıç sayfasında bir GitHub adresi gir, bir klasör aç veya iki dosya seç. Tarayıcın klasör açmaya “yükleme” diyebilir, ama dosyalar cihazından çıkmaz.",
   "help_fix": "Soldan bir dil, listeden bir sorun seç. Sağda sorunun ne olduğu ve kullanıcının ne gördüğü yazar. {city} gibi değişkenleri olduğu gibi bırakarak metni düzelt ve kaydet.",
   "help_save": "Düzeltmeler yalnızca bu sekmede durur. Bitince düzeltilmiş dosyayı indir ve projendeki dosyanın yerine koy. Dosya başına sınır 5 MB.",
-  "help_percent": "Dilin yanındaki yüzde, hatasız çevrilmiş metinlerin oranıdır. Çevirinin anlamca doğru olduğunu göstermez."
+  "help_percent": "Dilin yanındaki yüzde, hatasız çevrilmiş metinlerin oranıdır. Çevirinin anlamca doğru olduğunu göstermez.",
+  "pastPart": "Okunan asıl dosya:",
+  "pastGoOn": "Kalanlara devam et",
+  "sameHidden": "metnin anlamı aynı, gizlendi.",
+  "showAgain": "Yeniden göster",
+  "askMeaning": "Anlamı yapay zekâya sor",
+  "meaningAbout": "Yeni metin eskisiyle aynı anlama geliyorsa çeviri hâlâ doğrudur. Bir dil modeli bunu her metin için söyler, aynı olanlar listeden gizlenir. Model yanılabilir, gizlenenleri istediğin zaman geri getirebilirsin.",
+  "ownModel": "Bu tarayıcıdaki model",
+  "ownModelText": "Chrome’un yerleşik modeli cihazında çalışır. Metinler hiçbir yere gönderilmez.",
+  "ownModelDownload": "Chrome’un yerleşik modeli cihazında çalışır, metinler hiçbir yere gönderilmez. İlk kullanımda Chrome modeli indirir. Bu birkaç GB olabilir.",
+  "ownModelGo": "Bu modelle denetle",
+  "otherModel": "Kullandığın başka bir yapay zekâ",
+  "otherCopy": "Soruyu kopyala ve yapay zekâya yapıştır.",
+  "copyQuestion": "Soruyu kopyala",
+  "otherPaste": "Verdiği cevabı buraya yapıştır.",
+  "useAnswer": "Cevabı uygula",
+  "noAnswer": "Cevapta “1: same” gibi bir satır bulunamadı."
 }

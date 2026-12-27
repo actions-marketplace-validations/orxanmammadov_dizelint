@@ -206,5 +206,21 @@
   "help_open": "On the start page, enter a GitHub address, open a folder or choose two files. Your browser may call opening a folder an “upload”, but the files stay on your device.",
   "help_fix": "Select a language, then a problem. The right side says what is wrong and what people see. Correct the text, keep variables such as {city} as they are, and save.",
   "help_save": "Your corrections only exist in this tab. When you are done, download the corrected file and put it in your project. The limit is 5 MB per file.",
-  "help_percent": "The percentage of a language is its share of translated texts without errors. It does not say whether the meaning is right."
+  "help_percent": "The percentage of a language is its share of translated texts without errors. It does not say whether the meaning is right.",
+  "pastPart": "Original files read:",
+  "pastGoOn": "Go on with the rest",
+  "sameHidden": "texts mean the same and are hidden.",
+  "showAgain": "Show again",
+  "askMeaning": "Ask an AI about the meaning",
+  "meaningAbout": "If the new text means the same as the old one, the translation is still right. A language model can tell for each text, and those that mean the same are hidden. It can be wrong, so you can bring them back at any time.",
+  "ownModel": "The model in this browser",
+  "ownModelText": "The built-in model of Chrome runs on your device. The texts are not sent anywhere.",
+  "ownModelDownload": "The built-in model of Chrome runs on your device, and the texts are not sent anywhere. Chrome downloads it the first time, which can be several GB.",
+  "ownModelGo": "Use this model",
+  "otherModel": "Another AI that you use",
+  "otherCopy": "Copy the question and paste it into the AI.",
+  "copyQuestion": "Copy the question",
+  "otherPaste": "Paste its answer here.",
+  "useAnswer": "Use the answer",
+  "noAnswer": "The answer has no line such as “1: same”."
 }
