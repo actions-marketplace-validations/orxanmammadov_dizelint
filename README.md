@@ -2,7 +2,7 @@
 
 [**Try DizeLint in your browser**](https://orxanmammadov.github.io/dizelint/) · [Download for offline use](https://github.com/orxanmammadov/dizelint/raw/refs/heads/main/index.html) · [Türkçe](README.tr.md) · [Contributing](CONTRIBUTING.md)
 
-Find broken variables and missing keys in translated JSON, JavaScript, TypeScript, Flutter ARB, Android XML, Apple .strings, PHP and YAML files before a release. Review suggested edits in your browser, or check a set of catalogs in CI. Both use the same JavaScript engine.
+Find broken variables and missing keys in translated JSON, JavaScript, TypeScript, Flutter ARB, Android XML, Apple .strings and .xcstrings, PHP and YAML files before a release. Review suggested edits in your browser, or check a set of catalogs in CI. Both use the same JavaScript engine.
 
 For example, translating `{{city}}` as `{{şehir}}` breaks the connection to the application. Moving a percent sign from `{percent}%` to `%{percent}` is fine. DizeLint flags the first change and accepts the second.
 
@@ -50,7 +50,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: orxanmammadov/dizelint@v0.15.0
+      - uses: orxanmammadov/dizelint@v0.16.0
         with:
           source: locales/en.json
           targets: |
@@ -135,9 +135,9 @@ Use `--only placeholder,icu` for incomplete locales. An unreadable catalog does 
 
 ```text
 $ dizelint examples --format table
-Language          Ready             Errors  Untranslated
-Turkish (tr)      ███████░░░   77%       4             0
-Azerbaijani (az)  ██████████  100%       0             0
+Language          Ready             Broken  Missing  Untranslated
+Turkish (tr)      ███████░░░   77%       3        1             0
+Azerbaijani (az)  ██████████  100%       0        0             0
 ```
 
 **Ready** is the share of source messages that have a translation without errors that differs from the source, apart from names and short labels. `--format markdown` prints the same table for a pull request. The table always covers all rules, while `--only` and `--baseline` decide the exit code.
@@ -179,13 +179,20 @@ In `.arb` and all other ICU messages, a language may use only the plural branche
 - Variables such as `%1$s` and `%,d` may move and repeat. A plural form for a single number may leave the number out.
 - Android shows the `values` text when a translation is missing. Use `--only placeholder,type,blank,plural,tag` to look for broken translations first.
 
-### Apple .strings files
+### Apple .strings and .xcstrings files
 
 `en.lproj/Localizable.strings` is compared with `tr.lproj/Localizable.strings` and every other language folder. `Base.lproj` counts as the source if there is no `en.lproj` file.
 
 - `%@`, `%lld`, `%.1f` and `%2$@` are variables. Swapping an unnumbered `%@` and `%d` is an error, because the app can crash. DizeLint suggests the numbered form, such as `%2$@ … %1$d`.
 - UTF-8 and UTF-16 files work, and a corrected file keeps its encoding. Comments stay where they are.
-- `.stringsdict` plurals, `.xcstrings` catalogs and property lists saved as `.strings` are not read.
+- `.stringsdict` plurals and property lists saved as `.strings` are not read.
+
+String catalogs (`.xcstrings`) hold every language in one file. Pass the file or its folder, as in `dizelint Localizable.xcstrings`.
+
+- The source language is the one in the file. A text without an entry for that language is its own key, as in Xcode. If the key is only a name, such as `BUTTON_SAVE`, its variables cannot be compared.
+- Texts marked as `new` count as missing. Texts with `shouldTranslate: false`, and unused ones that a language lacks, are left out.
+- Plural and device forms are checked. Texts with `substitutions` are not compared.
+- A correction rewrites only the entry of that text, in the layout of Xcode, and marks it as `translated`.
 
 ### YAML files
 
@@ -211,7 +218,7 @@ Put `dizelint.config.json` in the folder where you run the command, then run `di
 }
 ```
 
-`syntax` and `baseline` can be set too. Command line options win over the file, and `--ignore` adds to its list. A pattern without a slash matches a file or folder name anywhere. Other patterns match the path as DizeLint prints it. An unknown setting is an error, so typos cannot disable a check. The GitHub Action does not read this file. It has its own `ignore` input.
+`syntax` and `baseline` can be set too. Command line options win over the file, and `--ignore` adds to its list. A pattern without a slash matches a file or folder name anywhere. Other patterns match the path as DizeLint prints it. An unknown setting is an error, so typos cannot disable a check. The GitHub Action reads the file from the root of the repository. Its inputs win over the file, and without `directory`, `source` and `targets` it checks the `folders`. Baseline and folder paths are relative to the root.
 
 ### Introduce checks to a project with existing issues
 
@@ -233,7 +240,7 @@ const result = check('{"greeting":"Hi {name}"}', '{"greeting":"Selam {ad}"}');
 console.log(result.issues[0].suggestion); // Selam {name}
 ```
 
-Pass `{ format: 'arb' }`, `{ format: 'js' }`, `{ format: 'php' }`, `{ format: 'strings' }`, `{ format: 'xml' }` or `{ format: 'yaml' }` as the third argument for other files. Inputs are UTF-8 JSON or ARB objects, PHP arrays, Apple strings, Android resources or YAML mappings, nested up to 100 levels. Each issue includes a typed path, a JSON Pointer and one-based line numbers. The checked count tracks source leaves, counting a type mismatch once and skipping that subtree. Extra subtrees yield one warning each.
+Pass `{ format: 'arb' }`, `{ format: 'js' }`, `{ format: 'php' }`, `{ format: 'strings' }`, `{ format: 'xcstrings' }` (the same text twice, with a `locale`), `{ format: 'xml' }` or `{ format: 'yaml' }` as the third argument for other files. Inputs are UTF-8 JSON or ARB objects, PHP arrays, Apple strings, Android resources or YAML mappings, nested up to 100 levels. Each issue includes a typed path, a JSON Pointer and one-based line numbers. The checked count tracks source leaves, counting a type mismatch once and skipping that subtree. Extra subtrees yield one warning each.
 
 ## Scope and trade-offs
 

@@ -6,10 +6,14 @@ import { absentFile, discover } from '../lib/discover.js';
 import { fixAll } from '../lib/fix.js';
 import { summarize, toMarkdown, toTable } from '../lib/summary.js';
 import { ignoring, parseConfig } from '../lib/config.js';
+import { baseline, identity } from '../lib/baseline.js';
+import { isStringCatalog } from '../lib/pairs.js';
+import { catalogPairs } from '../lib/xcstrings.js';
 import { decode, encode } from '../lib/encoding.js';
 
 const help = [
   'dizelint [options] SOURCE TARGET [TARGET2 ...]    JSON, ARB, JS, TS, PHP, .strings, XML or YAML files',
+  'dizelint [options] FILE.xcstrings                String catalog with all languages',
   'dizelint [options] FOLDER [FOLDER2 ...]',
   '  --source-language TAG        Language to compare with in folders (default en)',
   '  --ignore PATTERN             Skip paths in folders, repeatable (* and ** allowed)',
@@ -46,42 +50,24 @@ function describe(issue) {
   return { duplicate: 'key appears twice, the text on line ' + issue.firstLine + ' is lost', blank: 'empty translation', untranslated: 'same text as the source', missing: 'key absent from target', extra: 'key absent from source' }[issue.code];
 }
 
-// Line numbers move when an unrelated key is added. Keep the actual token
-// delta in the identity so a changed mismatch still reaches the reviewer.
-function identity(source, target, issue) {
-  return JSON.stringify([source, target, issue.pointer, issue.code, issue.side,
-    issue.detail, issue.sourceType, issue.targetType, issue.syntax,
-    issue.missing?.slice().sort(), issue.unexpected?.slice().sort()]);
-}
-
-function baseline(text) {
-  const reports = JSON.parse(text.replace(/^\uFEFF/, ''));
-  if (!Array.isArray(reports)) throw new Error('Expected an array of DizeLint reports');
-  const seen = new Set();
-  for (const { source, target, issues } of reports) {
-    if (typeof source !== 'string' || typeof target !== 'string' || !Array.isArray(issues))
-      throw new Error('Invalid baseline report');
-    for (const issue of issues) {
-      if (!rules.includes(issue.code) || typeof issue.pointer !== 'string') throw new Error('Invalid baseline finding');
-      seen.add(identity(source, target, issue));
-    }
-  }
-  return seen;
-}
-
 function formatFor(source, target) {
   const format = formatOf(source);
   if (format !== formatOf(target)) throw new Error('Cannot compare ' + source + ' with ' + target + ', the formats differ');
   return format;
 }
 
+function isFile(path) {
+  return statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
+}
+
 function isFolder(path) {
   return statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
 }
 
-function findPairs(paths, values) {
+function findPairs(paths, values, read) {
   const folders = paths.filter(isFolder);
   if (!folders.length) {
+    if (paths.every(path => isStringCatalog(path) && isFile(path))) return paths.flatMap(path => catalogPairs(path, read(path)));
     if (paths.length < 2) throw new Error(paths.length && !statSync(paths[0], { throwIfNoEntry: false }) ? 'Cannot find ' + paths[0] : help);
     if (values['source-language'] !== undefined) throw new Error('--source-language needs a folder');
     const [source, ...targets] = paths;
@@ -92,7 +78,7 @@ function findPairs(paths, values) {
   const found = folders.map(folder => discover(folder, values['source-language'], { ignored: ignoring(values.ignore) }));
   for (const { file, reason } of found.flatMap(f => f.skipped)) console.error('DizeLint — skipped ' + clean(file) + ', ' + reason);
   const pairs = found.flatMap(f => f.pairs);
-  return [...new Map(pairs.map(pair => [pair.source + '\0' + pair.target, pair])).values()];
+  return [...new Map(pairs.map(pair => [[pair.source, pair.target, pair.source === pair.target && pair.locale].join('\0'), pair])).values()];
 }
 
 function run() {
@@ -131,7 +117,7 @@ function run() {
   const selected = values.only === undefined ? rules : values.only.split(',').map(code => code.trim());
   if (!selected.every(code => rules.includes(code))) throw new Error('Choose from ' + rules.join(', '));
   if (values.locale !== undefined && localeOf(values.locale) === undefined) throw new Error('Unknown locale ' + values.locale);
-  const pairs = findPairs(paths, values);
+  const pairs = findPairs(paths, values, read);
   const previous = values.baseline === undefined ? new Set() : baseline(read(values.baseline));
   const reports = [], entries = [], problems = new Set(), seen = new Set();
   let fixed = 0;
@@ -142,12 +128,15 @@ function run() {
       if (loaded !== source) { base = read(source); loaded = source; }
       const options = { format: formatFor(source, target), syntax: values.syntax, sourceLocale: localeOf(sourceLocale ?? source),
         locale: localeOf(values.locale ?? locale ?? target) };
-      const wanted = found => found.filter(i => selected.includes(i.code) && !previous.has(identity(source, target, i)));
+      const wanted = found => found.filter(i => selected.includes(i.code) && !previous.has(identity(source, target, i, locale)));
       const text = absent ? emptyCatalog[options.format] : read(target);
+      // --fix may have changed another language of the same file.
+      if (source === target) base = text;
       let result = check(base, text, options);
       if (values.fix && !absent) {
         const { text: corrected, count } = fixAll(base, text, options, wanted);
         if (count) {
+          if (source === target) base = corrected;
           result = check(base, corrected, options);
           writeFileSync(target, encode(corrected, encodings.get(target)));
           fixed += count;
@@ -158,7 +147,7 @@ function run() {
       // A key repeated in the source is one finding, not one per language.
       const issues = wanted(absent ? [absentFile] : result.issues).filter(i => !repeats(seen, source, i));
       if (issues.some(i => values.strict || i.severity === 'error')) failed = true;
-      reports.push({ source, target, checked: result.checked, issues });
+      reports.push({ source, target, ...(source === target && { locale }), checked: result.checked, issues });
     } catch (e) {
       // An unreadable translation still counts as work to do.
       entries.push({ label: locale ?? localeOf(target) ?? target, checked: loaded === source ? countMessages(base, formatOf(source)) : 0 });
@@ -171,7 +160,7 @@ function run() {
   else for (const report of reports) {
     const { source } = report;
     if (folders && !report.issues.length) continue;
-    console.log('DizeLint · ' + clean(report.target) + ' · ' + report.checked + ' checked · ' + report.issues.length + ' findings');
+    console.log('DizeLint · ' + clean(report.target) + (report.locale ? ' (' + clean(report.locale) + ')' : '') + ' · ' + report.checked + ' checked · ' + report.issues.length + ' findings');
     for (const issue of report.issues) {
       // GitHub cannot annotate a file that does not exist.
       const file = issue.side === 'source' || (issue.absent && values.format === 'github') ? source : report.target;

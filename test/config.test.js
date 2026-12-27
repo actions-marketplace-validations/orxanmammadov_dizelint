@@ -52,14 +52,16 @@ test('the cli runs from a settings file', t => {
   assert.doesNotMatch(run('bin/dizelint.js', ['.']).stdout, /z\.php/);
   assert.equal(run('bin/dizelint.js', ['lang/en/a.php', 'dizelint.config.json']).status, 2);
 });
-test('the action reads PHP folders and its own ignore input', t => {
+test('the action reads PHP folders, its ignore input and the settings file', t => {
   const run = project(t, files);
   const env = { GITHUB_WORKSPACE:'', INPUT_DIRECTORY:'lang', INPUT_SOURCE:'', INPUT_TARGETS:'', INPUT_COVERAGE:'false', INPUT_IGNORE:'vendor\n' };
   const result = run('review.cjs', [], env);
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stdout, /::error file=lang\/tr\/a.php,line=1/);
   assert.doesNotMatch(result.stdout, /v\.php/);
-  assert.match(run('review.cjs', [], { ...env, INPUT_IGNORE:'' }).stdout, /v\.php/);
+  assert.doesNotMatch(run('review.cjs', [], { ...env, INPUT_IGNORE:'' }).stdout, /v\.php/);
+  const { 'dizelint.config.json':_, ...rest } = files;
+  assert.match(project(t, rest)('review.cjs', [], { ...env, INPUT_IGNORE:'' }).stdout, /v\.php/);
 });
 test('cli and action read YAML folders', t => {
   const run = project(t, { 'l/en.yml': 'en:\n  a: "%{n}"\n', 'l/tr.yml': 'tr:\n  a: x\n', 'l/az.yml': 'en:\n  a: x\n', 'l/devise.en.yaml': 'en:\n  b: x\n', 'l/devise.tr.yaml': 'tr:\n  b: y\n' });

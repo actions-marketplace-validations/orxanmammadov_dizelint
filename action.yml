@@ -1,23 +1,21 @@
 name: DizeLint locale review
-description: Check JSON, ARB, JavaScript, PHP, YAML, Apple .strings and Android XML translations and flag potentially untranslated ICU branches without installing project dependencies.
+description: Check JSON, ARB, JavaScript, PHP, YAML, Apple .strings, .xcstrings and Android XML translations and flag potentially untranslated ICU branches without installing project dependencies.
 branding:
   icon: globe
   color: purple
 inputs:
   directory:
-    description: Folder with all JSON, ARB, JavaScript, PHP, YAML, Apple .strings or Android XML catalogs. Replaces source and targets
+    description: Folder with all catalogs, instead of source and targets. Without either, the folders in dizelint.config.json are checked. Reads JSON, ARB, JavaScript, PHP, YAML, Apple .strings, .xcstrings or Android XML files
   source-language:
-    description: Language to compare with when directory is set
-    default: en
+    description: Language to compare with when directory is set (default en, or sourceLanguage in dizelint.config.json)
   ignore:
     description: Paths to skip when directory is set, one pattern per line
   source:
-    description: Reference JSON, ARB, JavaScript, PHP, YAML, Apple .strings or Android XML path relative to the repository root
+    description: Reference JSON, ARB, JavaScript, PHP, YAML, Apple .strings, .xcstrings or Android XML path relative to the repository root
   targets:
     description: Translation paths, one per line
   syntax:
-    description: Message format (auto, icu, simple, laravel)
-    default: auto
+    description: Message format (auto, icu, simple, laravel). The default is auto, or syntax in dizelint.config.json
   coverage:
     description: Fail on missing translations and warn on extra keys and untranslated text
     default: 'false'

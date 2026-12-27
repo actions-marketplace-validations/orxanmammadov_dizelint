@@ -26,9 +26,9 @@ function project(t, files) {
 test('rows add up the files of a language, least finished first', () => {
   const half = check('{"a":"{n}","b":"x"}', '{"a":"{m}","b":"y"}'), full = check('{"c":"x","d":"x"}', '{"c":"y","d":"z"}');
   const rows = summarize([{ label:'az', result:full }, { label:'tr', result:half }, { label:'tr', result:full }, { label:'de', checked:3 }]);
-  assert.deepEqual(rows.map(r => [r.label, r.percent, r.errors, r.files, r.unreadable]), [['de', 0, 0, 1, 1], ['tr', 75, 1, 2, 0], ['az', 100, 0, 1, 0]]);
-  assert.match(toTable(rows), /^Turkish \(tr\) +███████░░░ +75% +1 +0$/m);
-  assert.match(toMarkdown(rows), /^\| German · de \| ░{10} 0% \| 0 · 1 unreadable file \| 0 \|$/m);
+  assert.deepEqual(rows.map(r => [r.label, r.percent, r.broken, r.files, r.unreadable]), [['de', 0, 0, 1, 1], ['tr', 75, 1, 2, 0], ['az', 100, 0, 1, 0]]);
+  assert.match(toTable(rows), /^Turkish \(tr\) +███████░░░ +75% +1 +0 +0$/m);
+  assert.match(toMarkdown(rows), /^\| German · de \| ░{10} 0% \| 0 · 1 unreadable file \| 0 \| 0 \|$/m);
 });
 test('99.9 percent is not 100, and labels cannot break the table', () => {
   const issues = [{ code:'blank', severity:'error', pointer:'/a' }];
@@ -75,6 +75,6 @@ test('table output and the summary of a workflow run', t => {
   p.run('review.cjs', [], { ...env, INPUT_SUMMARY:'false' });
   assert.equal(p.text('sum.md'), '');
   p.run('review.cjs', [], env);
-  assert.match(p.text('sum.md'), /### DizeLint[^]*\| Turkish · tr \| █████░░░░░ 50% \| 1 \| 0 \|/);
+  assert.match(p.text('sum.md'), /### DizeLint[^]*\| Turkish · tr \| █████░░░░░ 50% \| 0 \| 1 \| 0 \|/);
   assert.match(p.text('sum.md'), /Azerbaijani · az .* 50% .*1 unreadable file/);
 });

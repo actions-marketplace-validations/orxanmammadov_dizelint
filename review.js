@@ -1,10 +1,12 @@
-import { appendFileSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { resolve, relative, isAbsolute, sep } from 'node:path';
 import { parse, TYPE } from '@formatjs/icu-messageformat-parser';
 import { CatalogError, check, countMessages, emptyCatalog, formatOf, localeOf, pointer, repeats } from './lib/check.js';
 import { absentFile, discover } from './lib/discover.js';
 import { summarize, toMarkdown } from './lib/summary.js';
-import { ignoring } from './lib/config.js';
+import { ignoring, parseConfig } from './lib/config.js';
+import { baseline, identity } from './lib/baseline.js';
+import { catalogPairs } from './lib/xcstrings.js';
 import { decode } from './lib/encoding.js';
 
 // Compare literal slots inside like-for-like ICU cases. Restrict matches to
@@ -78,7 +80,7 @@ function inWorkspace(root, path) {
 }
 
 export function readCatalog(root, path) {
-  if (isAbsolute(path) || !/\.(?:json|arb|php|strings|xml|ya?ml|[cm]?[jt]s)$/i.test(path)) throw new Error('Expected a relative .json, .arb, .js, .ts, .php, .strings, .xml or .yml path');
+  if (isAbsolute(path) || !/\.(?:json|arb|php|(?:xc)?strings|xml|ya?ml|[cm]?[jt]s)$/i.test(path)) throw new Error('Expected a relative .json, .arb, .js, .ts, .php, .strings, .xcstrings, .xml or .yml path');
   const file = inWorkspace(root, path);
   if (!statSync(file).isFile()) throw new Error('Catalog must be a file inside the workspace');
   return decode(readFileSync(file), formatOf(file)).text.replace(/^\uFEFF/, '');
@@ -108,17 +110,27 @@ export function run(args, env) {
   const [source, ...rest] = inputs.map(path => path?.trim());
   const targets = [...new Set(rest.filter(Boolean))];
   const root = action ? (env.GITHUB_WORKSPACE || process.cwd()) : process.cwd();
+  // The same settings as on the command line. Inputs of the workflow win over the file.
+  const settings = 'dizelint.config.json';
+  const config = existsSync(resolve(root, settings)) ? parseConfig(readCatalog(root, settings), settings) : {};
+  const input = name => (action && env['INPUT_' + name]?.trim()) || undefined;
+  const accepted = config.baseline === undefined ? new Set() : baseline(readCatalog(root, config.baseline));
   const options = action ? {
-    syntax: env.INPUT_SYNTAX || 'auto', copied: flag(env.INPUT_COPIED, true), coverage: flag(env.INPUT_COVERAGE, false)
-  } : {};
-  let pairs;
-  const folder = action ? env.INPUT_DIRECTORY?.trim() : (!targets.length && source);
-  if (folder) {
-    if (action && (source || targets.length)) throw new Error('Set either directory or source and targets');
-    const found = folderPairs(root, folder, (action && env['INPUT_SOURCE-LANGUAGE']?.trim()) || undefined,
-      ignoring((action ? env.INPUT_IGNORE ?? '' : '').split(/\r?\n/).map(line => line.trim()).filter(Boolean)));
-    for (const { file, reason } of found.skipped) console.log('DizeLint · skipped ' + escape(file) + ', ' + reason);
-    pairs = found.pairs;
+    syntax: input('SYNTAX') || config.syntax || 'auto', copied: flag(env.INPUT_COPIED, true), coverage: flag(env.INPUT_COVERAGE, false)
+  } : { syntax: config.syntax ?? 'auto' };
+  let pairs = [];
+  const single = !targets.length && source, catalog = single && formatOf(source) === 'xcstrings';
+  const folder = action ? input('DIRECTORY') : single;
+  const folders = folder ? [folder] : source || targets.length ? [] : config.folders ?? [];
+  if (action && folder && (source || targets.length)) throw new Error('Set either directory or source and targets');
+  if (catalog) pairs = catalogPairs(source, readCatalog(root, source));
+  else if (folders.length) {
+    const patterns = [...config.ignore ?? [], ...(input('IGNORE') ?? '').split(/\r?\n/).map(line => line.trim()).filter(Boolean)];
+    for (const path of folders) {
+      const found = folderPairs(root, path, input('SOURCE-LANGUAGE') ?? config.sourceLanguage, ignoring(patterns));
+      for (const { file, reason } of found.skipped) console.log('DizeLint · skipped ' + escape(file) + ', ' + reason);
+      pairs.push(...found.pairs);
+    }
   } else {
     if (!source || !targets.length) throw new Error('Usage: node review.cjs folder, or node review.cjs source.json target.json [more.json ...]');
     pairs = targets.map(target => ({ source, target }));
@@ -144,9 +156,10 @@ export function run(args, env) {
         ? (error.side === 'source' ? source : target) + ':' + error.line + ' ' + error.detail : target + ' — ' + error.message);
       continue;
     }
-    findings = findings.filter(issue => !repeats(seen, source, issue));
+    findings = findings.filter(issue => (issue.code === 'copied' || !config.only || config.only.includes(issue.code)) &&
+      !accepted.has(identity(source, target, issue, locale)) && !repeats(seen, source, issue));
     if (absent && !findings.length) continue;
-    console.log('DizeLint · ' + escape(target) + ' · ' + findings.length + ' findings');
+    console.log('DizeLint · ' + escape(target) + (source === target ? ' (' + escape(locale) + ')' : '') + ' · ' + findings.length + ' findings');
     for (const issue of findings) {
       // GitHub cannot annotate a file that does not exist.
       const file = issue.side === 'source' || issue.absent ? source : target;
@@ -154,12 +167,14 @@ export function run(args, env) {
       const why = issue.absent ? 'translation file does not exist' : issue.code === 'copied' ? 'Check for source wording in ICU ' + issue.labels.join(', ') : ['tag', 'placeholder'].includes(issue.code)
         ? issue.code + ': expected ' + (issue.missing.join(', ') || 'none') + ', unexpected ' + (issue.unexpected.join(', ') || 'none') : issue.code === 'duplicate' ? 'key appears twice, the text on line ' + issue.firstLine + ' is lost' : issue.code;
       const message = escape((issue.pointer && issue.pointer + ' — ') + why);
-      if (issue.severity === 'error') errors++;
+      // Copied wording is a hint, so it never fails the check.
+      const severity = config.strict && issue.code !== 'copied' ? 'error' : issue.severity;
+      if (severity === 'error') errors++;
       if (action) {
         const filename = escape(file).replaceAll(':','%3A').replaceAll(',','%2C');
         const at = line ? ',line=' + line : '';
-        console.log('::' + issue.severity + ' file=' + filename + at + ',title=DizeLint::' + message);
-      } else console.log('  ' + issue.severity + ' ' + message);
+        console.log('::' + severity + ' file=' + filename + at + ',title=DizeLint::' + message);
+      } else console.log('  ' + severity + ' ' + message);
     }
   }
   // GitHub shows this table on the page of the workflow run.
