@@ -48,6 +48,8 @@ This writes the settings and a GitHub workflow. Problems that you already have a
 | **Missing texts and forms** | Keys that a language lacks, or the Polish plural form that English does not have |
 | **Mistakes in the code** | `t('cart.titel')` asks for a key that does not exist, or the text needs `{name}` and the code never hands it over. `init` turns this on. [Details](docs/command-line.md#find-keys-that-the-source-lacks) |
 
+**Texts that no code uses** are translated for nobody. `npx dizelint unused` lists them, and `--remove` takes them out of every language. [How it decides](docs/command-line.md#find-texts-that-no-code-uses)
+
 It can also [correct renamed variables](docs/command-line.md#correct-renamed-variables) and [remove unused keys](docs/command-line.md#remove-unknown-keys).
 
 ## Works with

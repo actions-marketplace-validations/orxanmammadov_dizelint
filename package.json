@@ -1,6 +1,6 @@
 {
   "name": "dizelint",
-  "version": "0.24.0",
+  "version": "0.25.0",
   "description": "Find broken, outdated and missing translations in JSON, JavaScript, Flutter, Android, iOS, Laravel, Rails and Symfony projects.",
   "homepage": "https://orxanmammadov.github.io/dizelint/",
   "bugs": "https://github.com/orxanmammadov/dizelint/issues",

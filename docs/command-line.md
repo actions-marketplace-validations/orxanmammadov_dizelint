@@ -98,6 +98,21 @@ People then see a gap or `{message}`, in every language, and no comparison of tr
 
 `dizelint locales --code src --only undefined,unfilled` shows only the findings in the code.
 
+## Find texts that no code uses
+
+```sh
+npx dizelint unused
+```
+
+Texts often stay behind when a screen is removed, and are then translated into every new language. Run this in the main folder of the project. It lists the texts of the original language that the code does not show, with file and line, and counts their translations. Nothing is changed.
+
+- `dizelint unused --remove` takes the listed texts out of the original and out of every translation. The rest of each file stays as it is. Commit first and review the difference.
+- `--keep "errors.*"`, or `"keep"` in the settings file, protects texts that a server or a database asks for.
+- `--code FOLDER` reads other folders instead of the current one, for example when the server is a project of its own. Repeat it for each folder.
+- `--strict` exits with 1 when there are unused texts, and `--format json` writes the list for other tools.
+
+When in doubt, a text counts as used: when the code builds its key, when its key is written anywhere in quotes, or when a framework reads it. If the code uses less than 40% of the texts, DizeLint stops, because the rest of the code is probably somewhere else. In an `.xcstrings` file the texts are listed but not removed, because Xcode does that itself.
+
 ## Compare languages
 
 ```text

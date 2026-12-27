@@ -74,6 +74,8 @@ Rails, Symfony ve vue-i18n projelerinin `.yml` ve `.yaml` dosyaları da okunur. 
 
 `dizelint locales --code src` uygulamanın kodunu da okur. Kodun istediği ama hiç yazılmamış metinleri (`undefined`) ve metinde olup kodun doldurmadığı değişkenleri (`unfilled`) dosya ve satırıyla gösterir. Metin `{phase}` ve `{message}` isterken kod yalnızca `phase` verirse kullanıcı her dilde bir boşluk görür. `dizelint init` bu denetimi kendiliğinden açar, istemezsen `--code none` ekle. Değişken denetimi JavaScript, TypeScript, Vue, Svelte, Astro ve HTML dosyalarını okur.
 
+`dizelint unused`, asıl dilde olup hiçbir kodun göstermediği metinleri ve bunların kaç çevirisi olduğunu listeler. `--remove` onları bütün dillerden siler, dosyaların kalanı değişmez. Bir metni sunucu veya veritabanı istiyorsa `--keep "errors.*"` ile koru. Önce çalışmanı commit’le, sonra farkı gözden geçir.
+
 Ayarları `dizelint.config.json` dosyasına yazarsan yalnızca `dizelint` komutu yeterli olur. `folders`, `sourceLanguage`, `ignore`, `only`, `syntax`, `baseline` ve `strict` ayarları kullanılabilir. GitHub Action da bu dosyayı okur. Örnek [İngilizce kılavuzda](command-line.md#keep-settings-in-a-file).
 
 İlk denetim başarılı olur. İkinci denetim iki değişken sorunu bulur. Çıkış kodu 0 başarılı denetimi, 1 bulguları, 2 dosya veya kullanım hatasını gösterir. Fazladan anahtarlar yalnızca `--strict` kullanılırsa denetimi başarısız kılar.

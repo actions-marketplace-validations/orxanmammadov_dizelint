@@ -8,6 +8,7 @@ import { changesOf, describeProblems, earlierPath, fileAt, GitHubError, linkTo, 
 import { catalogPairs } from '../lib/xcstrings.js';
 import { decode, encode } from '../lib/encoding.js';
 import { fixAll } from '../lib/fix.js';
+import { findUnused, mostUnused } from '../lib/unused.js';
 import { indexCode, isCode, isSkipped, keeping, readSources } from '../lib/usage.js';
 import { parseConfig } from '../lib/config.js';
 import { zip } from '../lib/zip.js';
@@ -689,6 +690,12 @@ function changeAll(change, said) {
 }
 const applyAll = () => changeAll((pair, ...rest) => suggested(pair) ? fixAll(...rest) : null, t('appliedAll'));
 
+// If the code is mostly somewhere else, the list would be wrong.
+function findAllUnused(trees, uses) {
+  const found = trees.map(([path, node]) => findUnused(path, node, uses));
+  return mostUnused(found) ? [] : found.filter(one => one.texts.length).map(({ source, texts }) => ({ file: source, issues: texts }));
+}
+
 // Compare the translations with the code of the opened folder.
 async function scanCode() {
   const own = folder, { found, repository } = own, known = new Set(pairs.flatMap(pair => [pair.source.name, pair.target.name]));
@@ -712,7 +719,7 @@ async function scanCode() {
     const sources = new Map(pairs.map(pair => [pair.source.name, pair.source.text]));
     const uses = index.finish([...sources.values()]);
     const trees = readSources(sources.keys(), path => sources.get(path));
-    own.code = { uses, missing: uses.undefinedKeys(trees), unfilled: uses.unfilledTexts(trees) };
+    own.code = { uses, missing: uses.undefinedKeys(trees), unfilled: uses.unfilledTexts(trees), unused: findAllUnused(trees, uses) };
     render();
     toast('');
   } catch (error) { toast(error instanceof GitHubError ? explain(error) : error.message); }
@@ -862,13 +869,15 @@ function renderCode() {
     $('scan').onclick = async () => { $('scan').disabled = true; await scanCode(); if ($('scan')) $('scan').disabled = false; };
     return;
   }
-  const { uses, missing, unfilled } = folder.code, [count, gaps] = [missing, unfilled].map(list => list.reduce((sum, { issues }) => sum + issues.length, 0));
+  const { uses, missing, unfilled, unused } = folder.code, [count, gaps, idle] = [missing, unfilled, unused].map(list => list.reduce((sum, { issues }) => sum + issues.length, 0));
   const extras = pairs.reduce((sum, pair) => sum + pair.result.issues.filter(issue => issue.code === 'extra').length, 0);
   html('code', '<h3>' + t('codeTitle') + '</h3><p>' + uses.size + ' ' + t('scanned') + '</p>' + (count ? '<button class="border" id="lost">' + count + ' ' + t('lost') + '</button>' : '<p>' + t('noneLost') + '</p>') +
     (gaps ? '<button class="border" id="gaps">' + gaps + ' ' + t('gaps') + '</button>' : '') +
+    (idle ? '<button class="border" id="idle">' + idle + ' ' + t('idle') + '</button>' : '') +
     (extras ? '<button class="border" id="prune">' + t('prune') + '</button>' : ''));
   if (count) $('lost').onclick = () => showPlaces('lost', folder.code.missing);
   if (gaps) $('gaps').onclick = () => showPlaces('gaps', folder.code.unfilled);
+  if (idle) $('idle').onclick = () => showPlaces('idle', folder.code.unused);
   if (extras) $('prune').onclick = () => { if (confirm(t('pruneConfirm'))) changeAll((pair, ...rest) => removeExtra(...rest, undefined, path => uses.use(path, pair.target.name)), t('pruned')); };
 }
 
@@ -876,7 +885,7 @@ function showPlaces(name, list) {
   const { repository } = folder;
   open(t(name + 'Title'), '<p>' + t(name + 'About') + '</p><ul class="places">' + list.flatMap(({ file, issues }) => issues.map(issue => {
     const place = esc(file + ':' + issue.line);
-    return '<li><code>' + esc(issue.path[0]) + '</code>' + (issue.missing ? '<span>' + t('gapsNeeds') + ' <code>' + esc(issue.missing.join(' ')) + '</code></span>' : '') + (repository ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(linkTo(repository, 'blob', file, issue.line)) + '">' + place + '</a>' : '<span>' + place + '</span>') + '</li>';
+    return '<li><code>' + esc(issue.path.join('.')) + '</code>' + (issue.missing ? '<span>' + t('gapsNeeds') + ' <code>' + esc(issue.missing.join(' ')) + '</code></span>' : '') + (repository ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(linkTo(repository, 'blob', file, issue.line)) + '">' + place + '</a>' : '<span>' + place + '</span>') + '</li>';
   })).join('') + '</ul>');
 }
 

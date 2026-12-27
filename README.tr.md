@@ -29,6 +29,7 @@ Ayar dosyasını ve GitHub iş akışını yazar. Bugünkü sorunlar bir kez kay
 - **Bozuk mesajlar:** Kapanmamış bir çoğul veya etiket yüzünden uygulama hata gösterebilir.
 - **Eksik metinler ve çoğul biçimleri**
 - **Koddaki hatalar**
+- **Kullanılmayan metinler:** `npx dizelint unused` hiçbir kodun göstermediği metinleri listeler, `--remove` onları bütün dillerden siler.
 
 Çevirinin güzel olup olmadığını değerlendirmez. Yanlış bir bulguyu `dizelint accept` ile bilinenlere ekleyebilirsin.
 

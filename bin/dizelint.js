@@ -16,12 +16,14 @@ import { describeUse } from '../lib/given.js';
 import { keeping, readSources } from '../lib/usage.js';
 import { question, readAnswer } from '../lib/meaning.js';
 import { spawnSync } from 'node:child_process';
+import { countTranslations, findUnused, mostUnused, removeFromSource, removeFromTarget } from '../lib/unused.js';
 import { codeFolders, findFolders, overview, setupReport, toBaseline, usesGitHub, workflow, WORKFLOW } from '../lib/start.js';
 import { excerpts, findOutdated, groupOutdated } from '../lib/history.js';
 
 const help = [
   'dizelint                                         Find the translations here and show what is broken',
   'dizelint init [FOLDER ...]                       Set up a check for every pull request',
+  'dizelint unused [--remove]                       List texts that no code uses, or remove them in every language',
   'dizelint accept                                  Add all current findings to the known ones (baseline)',
   'dizelint [options] SOURCE TARGET [TARGET2 ...]    JSON, ARB, JS, TS, PHP, .strings, XML or YAML files',
   'dizelint [options] FILE.xcstrings                String catalog with all languages',
@@ -119,19 +121,74 @@ function judge(command, issues) {
   return issue => same.has(key(issue));
 }
 
+// List the texts that nothing uses, or take them out of every language.
+function unused(pairs, values, config, read, encodings, own) {
+  if (!['text', 'json'].includes(values.format)) throw new Error('"unused" knows the formats text and json');
+  if (values.code?.includes('none')) throw new Error('"unused" needs the code');
+  const paths = [...new Set(pairs.map(pair => pair.source))], sources = paths.map(path => [path, read(path)]);
+  // Another part of the project can use a text too, so "code" in the settings does not limit this.
+  const uses = readCode(values.code ?? ['.'], { skip: [...pairs.flatMap(pair => [pair.source, pair.target]), ...own, 'dizelint.baseline.json'].filter(Boolean), catalogs: sources.map(([, text]) => text), keep: keeping([...config.keep ?? [], ...values.keep ?? []]) });
+  if (uses.large.length) console.error('DizeLint — not read, over 1 MB: ' + clean(uses.large.slice(0, 5).join(', ')) + (uses.large.length > 5 ? ', …' : ''));
+  if (!uses.size) throw new Error('No code found here. Run it in the main folder of the project');
+  const optionsOf = pair => ({ format: formatOf(pair.source), syntax: values.syntax, locale: pair.locale ?? localeOf(pair.target), sourceLocale: values['source-language'] ?? localeOf(pair.source) });
+  const found = readSources(paths, read).map(([path, node]) => findUnused(path, node, uses)), n = value => value.toLocaleString('en');
+  const total = found.reduce((sum, one) => sum + one.total, 0), count = found.reduce((sum, one) => sum + one.texts.length, 0);
+  if (mostUnused(found)) throw new Error('The code here uses only ' + n(total - count) + ' of ' + n(total) + ' texts, so the rest of it is probably in another folder or project. Name it with --code, once for each folder');
+  let translations = 0;
+  const languages = new Set();
+  for (const pair of pairs) {
+    const { whole } = found.find(one => one.source === pair.source) ?? {};
+    if (!whole?.length || pair.source === pair.target || !isFile(pair.target)) continue;
+    try {
+      const own = countTranslations(readPair(read(pair.source), read(pair.target), optionsOf(pair))[1], whole);
+      translations += own;
+      if (own) languages.add(pair.locale ?? localeOf(pair.target) ?? pair.target);
+    } catch (error) { if (!(error instanceof CatalogError)) throw error; }
+  }
+  if (values.format === 'json') console.log(JSON.stringify(found.map(({ source, total, texts }) => ({ source, checked: total, unused: texts.map(({ path, line, value }) => ({ path, pointer: pointer(path), line, text: value })) })), null, 2));
+  else if (!values.remove) {
+    for (const { source, texts } of found) for (const { path, line, value } of texts) console.log('  ' + clean(source + ':' + line + '  ' + path.join('.')) + (value && value !== path.at(-1) ? '  ' + JSON.stringify(value.length > 60 ? value.slice(0, 59) + '…' : value) : ''));
+    console.log((count ? '\n' : '') + 'DizeLint · ' + n(count) + ' of ' + n(total) + ' texts are not used by the code' + (translations ? ', with ' + n(translations) + ' translations in ' + languages.size + ' languages' : ''));
+    if (count) console.log('\nLook through the list first. A text can also be requested by a server or a database.\n  --keep "errors.*"  protects texts that are used elsewhere\n  --remove           takes the listed texts out of every language');
+  }
+  if (!values.remove) return values.strict && count ? 1 : 0;
+  let files = 0, left = 0;
+  const save = (path, before, after) => { if (after !== before) { writeFileSync(path, encode(after, encodings.get(path))); files++; } };
+  for (const { source, whole } of found) {
+    if (!whole.length) continue;
+    const before = read(source), targets = pairs.filter(pair => pair.source === source);
+    // One file with all languages is kept up to date by Xcode.
+    if (targets.some(pair => pair.target === source)) { left += whole.length; continue; }
+    const locale = localeOf(source), result = removeFromSource(before, { format: formatOf(source), syntax: values.syntax, locale, sourceLocale: locale }, whole);
+    left += result.left.length;
+    for (const pair of targets) {
+      if (!isFile(pair.target)) continue;
+      const text = read(pair.target);
+      try {
+        const own = removeFromTarget(result.text, text, optionsOf(pair), result.removed);
+        left += own.left;
+        save(pair.target, text, own.text);
+      } catch (error) { if (!(error instanceof CatalogError)) throw error; console.error('DizeLint — ' + clean(pair.target) + ' stays as it is, ' + clean(error.message)); }
+    }
+    save(source, before, result.text);
+  }
+  console.error('DizeLint — removed ' + n(count) + ' texts from ' + files + ' files' + (left ? ', ' + left + ' need a hand' : '') + '. Review the difference before you commit');
+  return 0;
+}
+
 function run() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
       syntax: { type: 'string' }, format: { type: 'string', default: 'text' },
       strict: { type: 'boolean' }, only: { type: 'string' }, baseline: { type: 'string' }, locale: { type: 'string' },
-      'source-language': { type: 'string' }, ignore: { type: 'string', multiple: true }, config: { type: 'string' }, prune: { type: 'boolean' }, outdated: { type: 'boolean' }, since: { type: 'string' }, judge: { type: 'string' }, code: { type: 'string', multiple: true }, keep: { type: 'string', multiple: true }, fix: { type: 'boolean' }, version: { type: 'boolean', short: 'v' }, help: { type: 'boolean', short: 'h' }
+      'source-language': { type: 'string' }, ignore: { type: 'string', multiple: true }, config: { type: 'string' }, prune: { type: 'boolean' }, outdated: { type: 'boolean' }, since: { type: 'string' }, judge: { type: 'string' }, code: { type: 'string', multiple: true }, keep: { type: 'string', multiple: true }, fix: { type: 'boolean' }, remove: { type: 'boolean' }, version: { type: 'boolean', short: 'v' }, help: { type: 'boolean', short: 'h' }
     }
   });
   if (values.help) { console.log(help); return 0; }
   if (values.version) { console.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version); return 0; }
   // A folder may have the name of a command.
-  const command = ['init', 'accept'].includes(positionals[0]) && !existsSync(positionals[0]) ? positionals.shift() : undefined;
+  const command = ['init', 'accept', 'unused'].includes(positionals[0]) && !existsSync(positionals[0]) ? positionals.shift() : undefined;
   const plain = !command && !positionals.length && process.argv.length === 2;
   const encodings = new Map();
   const read = file => {
@@ -147,6 +204,7 @@ function run() {
   if (command === 'init' && configFile !== undefined) throw new Error(configFile + ' is already here, nothing was changed. To accept the current findings, use "accept"');
   if (command === 'accept' && configFile === undefined) throw new Error('"accept" needs the settings that "init" writes');
   if (command && (values.fix || values.prune)) throw new Error('Use --fix and --prune without "' + command + '"');
+  if (values.remove && command !== 'unused') throw new Error('--remove belongs to "unused". Use --prune for keys that the source does not have');
   const github = command === 'init' && usesGitHub();
   const choose = command === 'init' && values.only === undefined;
   if (choose) values.only = 'duplicate,type,placeholder,icu,tag';
@@ -175,6 +233,7 @@ function run() {
   const pairs = found?.pairs ?? findPairs(paths, values, read);
   const previous = values.baseline === undefined || command ? new Set() : baseline(read(values.baseline));
   const reports = [], entries = [], problems = new Set(), seen = new Set();
+  if (command === 'unused') return unused(pairs, values, config, read, encodings, [configFile, values.baseline]);
   // Without --code only --prune looks at the code.
   let folder = values.code ?? config.code;
   const none = folder?.length === 1 && folder[0] === 'none';
