@@ -39,7 +39,7 @@ const help = [
   '  --format text|json|github|table|markdown  Findings, or a table of languages (default text)',
   '  --fix                        Correct renamed variables in translations',
   '  --prune                      Remove keys that neither the source nor the code has',
-  '  --sure                       With "unused", only texts that the code used once, as the Git history shows',
+  '  --sure                       With "unused", only texts that were clearly left behind',
   '  --code FOLDER|FILE           Report keys that this code uses and the source lacks, repeatable',
   '                               (--prune reads the current folder without it, "none" reads nothing)',
   '  --keep PATTERN               Never remove these keys, as in "errors.*", repeatable',
@@ -141,10 +141,12 @@ async function unused(pairs, values, config, read, encodings, own) {
   const entries = values.remove && !values.sure ? [] : found.flatMap(({ source, texts }) => texts.map(({ path }) => [path, source]));
   if (entries.length > 0) console.error('DizeLint — looking for them in the Git history');
   const past = await lastUses(entries, { catalogs: pairs.flatMap(pair => [pair.source, pair.target]) });
+  // Android asks for a text by its name only with getIdentifier(), so without that nothing else can.
+  const closed = path => /\.xml$/i.test(path) && !uses.places.some(({ text }) => text.startsWith('getIdentifier'));
   const last = new Map([...past.found].map(([[path, source], use]) => [JSON.stringify([source, path]), use])), lastOf = (path, source) => last.get(JSON.stringify([source, path]));
   if (values.sure) {
-    if (!past.complete && !last.size && entries.length) throw new Error('--sure needs the Git history, and it could not be read');
-    found = trees.map(([path, node]) => findUnused(path, node, uses, (path, source) => lastOf(path, source)));
+    if (!past.complete && !last.size && entries.some(([, source]) => !closed(source))) throw new Error('--sure needs the Git history, and it could not be read');
+    found = trees.map(([path, node]) => findUnused(path, node, uses, (path, source) => lastOf(path, source) || closed(source)));
   }
   if (!past.complete) console.error('DizeLint — the Git history is not complete here, so it cannot tell for every text whether the code used it once');
   const count = found.reduce((sum, one) => sum + one.texts.length, 0);
@@ -162,13 +164,23 @@ async function unused(pairs, values, config, read, encodings, own) {
   if (values.format === 'json') console.log(JSON.stringify(found.map(({ source, total, texts }) => ({ source, checked: total, unused: texts.map(({ path, line, value }) => ({ path, pointer: pointer(path), line, text: value, lastUse: lastOf(path, source) ?? null })) })), null, 2));
   else if (!values.remove) {
     const show = (source, { path, line, value }, use) => console.log('  ' + clean(source + ':' + line + '  ' + path.join('.')) + (value && value !== path.at(-1) ? '  ' + JSON.stringify(value.length > 60 ? value.slice(0, 59) + '…' : value) : '') + (use ? '\n      until ' + use.date + ', ' + use.commit + ' ' + clean(use.file) : ''));
-    const list = found.flatMap(({ source, texts }) => texts.map(text => [source, text, lastOf(text.path, source)])), left = list.filter(([,, use]) => use), never = list.filter(([,, use]) => !use);
+    const list = found.flatMap(({ source, texts }) => texts.map(text => [source, text, lastOf(text.path, source)])), left = list.filter(([,, use]) => use), shut = list.filter(([source,, use]) => !use && closed(source)), never = list.filter(([source,, use]) => !use && !closed(source)), sure = left.length + shut.length;
     if (left.length) console.log('The code used these once and stopped:');
     for (const entry of left) show(...entry);
-    if (never.length) console.log((left.length ? '\n' : '') + 'No use found in the code or its history, so something else may ask for these:');
+    if (shut.length) console.log((left.length ? '\n' : '') + 'The code never used these, and it asks for no text by a name from elsewhere:');
+    for (const entry of shut) show(...entry);
+    if (never.length) console.log((sure ? '\n' : '') + 'No use found in the code or its history, so something else may ask for these:');
     for (const entry of never) show(...entry);
+    if (never.length && uses.places.length) {
+      // Values such as "res.msg" are the most likely to come from a server.
+      const outside = ({ text }) => /\b(?:res|resp|response|err|error|e|data|result|message|msg|notification|code|status|reason)\b(?!\()/i.test(text.slice(text.search(/[({]/))) ? 0 : 1;
+      const places = [...uses.places].sort((a, b) => outside(a) - outside(b)), first = places.slice(0, 8);
+      console.log('\nIf something else asks for them, it is most likely here, where the key is a value:');
+      for (const { file, line, text } of first) console.log('  ' + clean(file + ':' + line + '  ' + (text.length > 70 ? text.slice(0, 69) + '…' : text)) + ')'.repeat(text.includes('(') && !text.includes('={') ? 1 : 0));
+      if (places.length > first.length) console.log('  … and ' + n(places.length - first.length) + ' more');
+    }
     console.log((count ? '\n' : '') + 'DizeLint · ' + n(count) + ' of ' + n(total) + ' texts are not used by the code' + (translations ? ', with ' + n(translations) + ' translations in ' + languages.size + ' languages' : ''));
-    if (count) console.log('\nLook through the list first. A text can also be requested by a server or a database.\n  --keep "errors.*"  protects texts that are used elsewhere\n  --remove           takes the listed texts out of every language' + (left.length && never.length ? '\n  --remove --sure    takes out only the ' + n(left.length) + ' that the code used once' : ''));
+    if (count) console.log('\nLook through the list first. A text can also be requested by a server or a database.\n  --keep "errors.*"  protects texts that are used elsewhere, also as "keep" in dizelint.config.json\n  --remove           takes the listed texts out of every language' + (sure && never.length ? '\n  --remove --sure    takes out only the ' + n(sure) + ' that were clearly left behind' : ''));
   }
   if (!values.remove) return values.strict && count ? 1 : 0;
   let files = 0;

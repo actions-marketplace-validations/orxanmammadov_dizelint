@@ -122,3 +122,36 @@ test('reads the texts in Swift code', () => {
   assert.deepEqual(swiftTexts('Text("a \\(b ? "c" : "d \\(e)") f\\n") // "x\nlet y = """\n  one\n  two \\(z)\n  """'), ['c', 'd \u0001', 'a \u0001 f\n', 'one\ntwo \u0001']);
   assert.equal(withoutValues('%1$lld of %@, 50%% off, %.2f'), '\u0001 of \u0001, 50% off, \u0001');
 });
+test('a list of records is data, not a catalog', () => {
+  const uses = findUses(new Map([['a.py', "read('units'); x = 'dash'; t('cart.title')"], ['b.js', "t('k+-badge', 'profile')"]]));
+  const node = object => typeof object === 'string' ? { type: 'string', value: object } : { type: 'object', items: new Map(Object.entries(object).map(([key, value]) => [key, node(value)])) };
+  const units = Object.fromEntries(['dash', 'cup', 'gram', 'pinch', 'liter', 'spoon', 'pack', 'bunch', 'clove', 'piece'].map(key => [key, { name: key, description: '', plural: key + 's' }]));
+  assert.ok(uses.isData('units/en.json', node(units)));
+  assert.ok(uses.isData('dateTimeFormats/en.json', node({ short: { year: 'numeric' } })));
+  assert.ok(!uses.isData('l/en.json', node({ cart: { title: 'a' }, shop: { title: 'b' }, page: { title: 'c' }, user: { title: 'd' } })));
+});
+test('knows keys below a prefix', () => {
+  const uses = findUses(new Map([['a.tsx', "defineMessages('components.Card', { title: 'Card' }); useTranslations('profile'); t('k+-badge')"]]));
+  assert.ok(uses.use(['components.Card.title'], 'l/en.json'));
+  assert.ok(uses.use(['components', 'Card', 'title'], 'l/en.json'));
+  assert.ok(uses.use(['profile', 'k+-badge'], 'l/en.json'));
+  assert.equal(uses.use(['other', 'k+-badge'], 'l/en.json'), undefined);
+});
+test('names the places that ask for a text by a value', () => {
+  const places = (path, text) => findUses(new Map([[path, text]])).places.map(place => place.line + ' ' + place.text);
+  assert.deepEqual(places('a.vue', "const t = (key) => key\nfunction t(key) {}\nt('a')\n$t(res.msg)\nt(on ? 'a' : 'b')\nt(`x.${y}`)\nt(LABELS[error.code], { n })"), ['4 $t(res.msg', '7 t(LABELS[error.code]']);
+  assert.deepEqual(places('a.js', 'context.translate(x, y); context.translate(dx)'), []);
+  assert.deepEqual(places('a.js', "i18n.translate('title'); i18n.translate(error)"), ['1 translate(error']);
+  assert.deepEqual(places('A.kt', 'getString(R.string.a)\nresources.getIdentifier(name, "string", p)'), ['2 getIdentifier(name']);
+});
+test('an Android app that asks for nothing by a name has only leftovers', t => {
+  const xml = '<resources>\n    <string name="used">A</string>\n    <string name="gone">B</string>\n    <string name="google_app_id">1</string>\n</resources>\n';
+  const p = project(t, { 'app/src/main/res/values/strings.xml': xml, 'app/src/main/res/values-tr/strings.xml': xml, 'app/src/main/java/A.kt': 'getString(R.string.used)' });
+  assert.match(p.run('unused').stdout, /never used these[^]*gone[^]*1 of 3 texts/);
+  assert.match(p.run('unused', '--sure', '--remove').stderr, /removed 1 texts from 2 files/);
+});
+test('removes numbers as PHP keys', t => {
+  const p = project(t, { 'lang/en/codes.php': "<?php\n\nreturn [\n    200 => 'OK',\n    404 => 'Lost',\n    'a' => 'A',\n];\n", 'lang/de/codes.php': "<?php\n\nreturn [\n    200 => 'Gut',\n    404 => 'Weg',\n    'a' => 'A',\n];\n", 'a.php': "<?php __('codes.200'); __('codes.a');" });
+  assert.doesNotMatch(p.run('unused', '--remove').stderr, /by hand/);
+  assert.equal(p.read('lang/de/codes.php'), "<?php\n\nreturn [\n    200 => 'Gut',\n    'a' => 'A',\n];\n");
+});
