@@ -415,7 +415,7 @@ function renderLanguages() {
     group.copies += pair.result.issues.filter(i => i.code === 'untranslated').length;
     group.old += pair.result.issues.filter(i => i.code === 'outdated').length;
     group.numbers += pair.result.issues.filter(i => i.code === 'number').length;
-    group.others += pair.result.issues.filter(i => ['tag', 'plural', 'opposite'].includes(i.code)).length;
+    group.others += pair.result.issues.filter(i => ['tag', 'plural', 'opposite', 'foreign', 'link'].includes(i.code)).length;
     group.unreadable ||= !!pair.error;
     group.changed ||= pair.target.text !== pair.target.saved;
   }
@@ -536,7 +536,7 @@ function resetFilters() {
 // What the page finds, shown with texts instead of words about texts.
 function renderStart() {
   for (const id of ['startTitle', 'startText', 'addressLabel', 'go', 'ownText', 'folder', 'two', 'showsTitle', 'example', 'useTitle']) $(id).textContent = t(id);
-  html('tries', '<span>' + t('tryOne') + '</span>' + examples.map(name => '<button type="button" class="link" data-name="' + name + '">' + name + '</button>').join(''));
+  html('tries', '<span>' + t('tryOne') + '</span>' + examples.map(name => '<button type="button" class="textlink" data-name="' + name + '">' + name + '</button>').join(''));
   for (const example of $('tries').querySelectorAll('button')) example.onclick = () => openAddress(example.dataset.name);
   const texts = {
     broken: ['Your flight to <mark class="source">{city}</mark> is confirmed.', '<mark class="target">{şehir}</mark> uçuşun onaylandı.'],
@@ -845,7 +845,7 @@ function renderPast() {
   const own = old(files), all = done.reduce((sum, pair) => sum + old(pair), 0), first = done.map(pair => pair.past.first).filter(Boolean).sort()[0];
   html('past', '<h3>' + t('pastTitle') + '</h3><p>' + (done.length ? (all ? all + ' ' + t('pastFound') : t('pastNone')) + ' ' + t('pastFrom') + ' ' + esc(first ?? '') + '.' : t('pastAbout')) + '</p>' +
     (done.length && left ? '<p>' + t('pastPart') + ' ' + sources + ' / ' + (sources + left) + '</p>' : '') +
-    (folder.same?.size ? '<p>' + folder.same.size + ' ' + t('sameHidden') + ' <button class="link" id="showSame">' + t('showAgain') + '</button></p>' : '') +
+    (folder.same?.size ? '<p>' + folder.same.size + ' ' + t('sameHidden') + ' <button class="textlink" id="showSame">' + t('showAgain') + '</button></p>' : '') +
     (left ? '<button class="border" id="readPast">' + t(done.length ? 'pastGoOn' : 'readPast') + '</button>' : '') +
     (own ? '<button class="border" id="showPast">' + t('pastShow') + ' (' + own + ')</button>' : '') +
     (all ? '<button class="border" id="askMeaning">' + t('askMeaning') + '</button>' : ''));
@@ -968,6 +968,8 @@ function explanation(issue) {
     if (missing.length) return [say('say_' + kind + '_missing', { missing: list(missing) }), say('why_' + kind + '_missing', { missing: list(missing) })];
     return [say('say_' + kind + '_extra', { found: list(unexpected) }), say('why_' + kind + '_extra', { found: list(unexpected) })];
   }
+  if (issue.code === 'foreign') return [say('say_foreign', { found: list(unexpected) }), say('why_foreign')];
+  if (issue.code === 'link') return [say('say_link', { found: list(unexpected) }), say('why_link')];
   if (issue.code === 'opposite') return [say('say_opposite', { own: esc(issue.own), other: esc(issue.opposite) }), say('why_opposite')];
   if (issue.code === 'number') return [say('say_number', { missing: list(missing), found: list(unexpected) }), say('why_number')];
   if (issue.code === 'icu') return [say('say_icu', { side: t(issue.side ?? 'target') }), say('why_icu') + ' ' + code(issue.detail)];
@@ -1027,7 +1029,7 @@ function detail() {
     // An edited file has other line numbers than the published one.
     html('links', '<a target="_blank" rel="noopener noreferrer" href="' + esc(linkTo(folder.repository, 'blob', file.name, file.text === file.saved ? line : undefined)) + '">' + t('github_line') + '</a> ');
   }
-  $('links').insertAdjacentHTML('beforeend', '<button class="link" id="whole">' + t('editFile') + '</button>');
+  $('links').insertAdjacentHTML('beforeend', '<button class="textlink" id="whole">' + t('editFile') + '</button>');
   $('whole').onclick = () => rawEditor(side, side === 'source' ? issue.sourceLine : issue.line);
   for (const id of ['prev','next']) {
     button(id, id, t(id));

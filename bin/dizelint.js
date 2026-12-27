@@ -81,6 +81,8 @@ function describe(issue) {
     if (issue.unexpected.length) parts.push('unexpected ' + issue.unexpected.join(', '));
     return parts.join(' / ');
   }
+  if (issue.code === 'foreign') return issue.unexpected.map(word => JSON.stringify(word)).join(', ') + (issue.unexpected.length === 1 ? ' is' : ' are') + ' in the letters of another language';
+  if (issue.code === 'link') return issue.unexpected.join(', ') + ' is not a link any more, because of a space or another sign in it';
   if (issue.code === 'opposite') return JSON.stringify(issue.own) + ' and ' + JSON.stringify(issue.opposite) + ' have the same translation';
   if (issue.code === 'number') return 'the original says ' + issue.missing.join(', ') + ', the translation ' + issue.unexpected.join(', ');
   if (issue.code === 'plural') return 'this language also needs the "' + issue.category + '" form';
@@ -409,7 +411,7 @@ function run() {
   if (command === 'import') subjects.push(...positionals.splice(0));
   const github = command === 'init' && usesGitHub();
   const choose = command === 'init' && values.only === undefined;
-  if (choose) values.only = 'duplicate,type,placeholder,icu,tag,number,opposite';
+  if (choose) values.only = 'duplicate,type,placeholder,icu,tag,number,opposite,foreign,link';
   let paths = (positionals.length ? positionals : config.folders ?? []).map(path => path.replace(/(?<=[^\\/])[\\/]+$/, '')), found;
   if (!paths.length) {
     if (values.prune) throw new Error('--prune removes texts, so name the folder of the translations');

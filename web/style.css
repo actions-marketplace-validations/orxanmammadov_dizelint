@@ -47,7 +47,7 @@ header {display: flex; align-items: center; gap: 6px; padding: 10px 24px; border
 .steps {margin: 6px 0; padding-left: 22px}
 .steps li {margin: 10px 0}
 .steps button {display: inline-flex; margin-left: 6px}
-.link {padding: 0; color: var(--blue); font-weight: 400; text-decoration: underline; text-underline-offset: 3px; display: inline}
+.textlink {padding: 0; color: var(--blue); font-weight: 400; text-decoration: underline; text-underline-offset: 3px; display: inline}
 
 /* Start page */
 #start {width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 24px}

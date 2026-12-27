@@ -29,6 +29,8 @@ Ayar dosyasını ve GitHub iş akışını yazar. Bugünkü sorunlar bir kez kay
 - **Bozuk mesajlar:** Kapanmamış bir çoğul veya etiket yüzünden uygulama hata gösterebilir.
 - **Değişen sayılar:** Asıl metin “en az 8 karakter” derken çeviri “en az 6” diyorsa bunu gösterir.
 - **Karışan zıtlar:** “Göster” ile “Gizle” aynı çeviriye sahipse bunu gösterir.
+- **Karışan diller:** Japonca metinde kalmış Korece bir kelime gibi, başka alfabeden kelimeleri gösterir.
+- **Bozuk bağlantılar:** `[burada] (https://…)` gibi, boşluk yüzünden çalışmayan Markdown bağlantılarını bulur.
 - **Eksik metinler ve çoğul biçimleri**
 - **Koddaki hatalar**
 - **Kullanılmayan metinler:** `npx dizelint unused` hiçbir kodun göstermediği metinleri ve kodun onları hangi commit’te bıraktığını listeler. `--remove` onları bütün dillerden siler.

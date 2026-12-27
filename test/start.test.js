@@ -51,7 +51,7 @@ test('init sets up a check that only reports new problems', t => {
   const p = project(t, { ...app, '.git/config': '[remote "origin"]\n\turl = git@github.com:a/b.git\n' });
   const first = p.cli('init');
   assert.equal(first.status, 0, first.stderr);
-  assert.deepEqual(JSON.parse(p.read('dizelint.config.json')), { folders: ['src/l'], only: ['duplicate', 'type', 'placeholder', 'icu', 'tag', 'number', 'opposite'], baseline: 'dizelint.baseline.json' });
+  assert.deepEqual(JSON.parse(p.read('dizelint.config.json')), { folders: ['src/l'], only: ['duplicate', 'type', 'placeholder', 'icu', 'tag', 'number', 'opposite', 'foreign', 'link'], baseline: 'dizelint.baseline.json' });
   assert.match(p.read('.github/workflows/translations.yml'), /orxanmammadov\/dizelint@v0/);
   assert.equal(p.action().status, 0);
   const calm = p.cli();
