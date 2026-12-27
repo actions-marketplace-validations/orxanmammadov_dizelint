@@ -83,7 +83,8 @@ Findings appear as annotations on the pull request and in the summary of the run
 | Android | `strings.xml` |
 | Apple | `.strings`, `.stringsdict`, `.xcstrings` |
 | Flutter | `.arb` |
-| Server | Laravel PHP files, YAML for Rails and Symfony |
+| Server | Laravel PHP files, YAML for Rails and Symfony, Java `.properties`, .NET `.resx` |
+| gettext and XLIFF | `.po` for Django, WordPress and others, `.xlf` for Angular and Symfony |
 
 [Details for each format](https://github.com/orxanmammadov/dizelint/blob/main/docs/formats.md)
 

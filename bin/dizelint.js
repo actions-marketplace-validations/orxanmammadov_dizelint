@@ -8,8 +8,8 @@ import { removeExtra } from '../lib/write.js';
 import { summarize, toMarkdown, toTable } from '../lib/summary.js';
 import { ignoring, parseConfig } from '../lib/config.js';
 import { baseline, identity } from '../lib/baseline.js';
-import { isStringCatalog } from '../lib/pairs.js';
-import { catalogPairs } from '../lib/xcstrings.js';
+import { hasOriginals } from '../lib/pairs.js';
+import { ownPairs } from '../lib/originals.js';
 import { decode, encode } from '../lib/encoding.js';
 import { hardcodedIssues, readCode, readHardcoded } from '../lib/code.js';
 import { correct } from '../lib/rewrite.js';
@@ -28,8 +28,8 @@ const help = [
   'dizelint unused [--remove]                       List texts that no code uses, or remove them in every language',
   'dizelint hardcoded [--fix]                       List texts that are written in the code, or use the key they already have',
   'dizelint accept                                  Add all current findings to the known ones (baseline)',
-  'dizelint [options] SOURCE TARGET [TARGET2 ...]    JSON, ARB, JS, TS, PHP, .strings, XML or YAML files',
-  'dizelint [options] FILE.xcstrings                String catalog with all languages',
+  'dizelint [options] SOURCE TARGET [TARGET2 ...]    JSON, ARB, JS, TS, PHP, .strings, .properties, .resx, XML or YAML files',
+  'dizelint [options] FILE.po                       Files with their original texts: .po, .xliff, .xcstrings',
   'dizelint [options] FOLDER [FOLDER2 ...]',
   '  --source-language TAG        Language to compare with in folders (default en)',
   '  --ignore PATTERN             Skip paths in folders, repeatable (* and ** allowed)',
@@ -64,6 +64,8 @@ function escapeFile(value) {
 }
 function describe(issue) {
   if (issue.absent) return 'translation file does not exist';
+  if (issue.quoted) return issue.missing.join(', ') + " is switched off by a single ', write '' instead";
+  if (issue.fuzzy) return 'marked as fuzzy, so gettext leaves it out';
   if (['placeholder', 'tag'].includes(issue.code)) {
     const parts = [];
     if (issue.missing.length) parts.push('expected ' + issue.missing.join(', '));
@@ -95,7 +97,12 @@ function isFolder(path) {
 function findPairs(paths, values, read) {
   const folders = paths.filter(isFolder);
   if (!folders.length) {
-    if (paths.every(path => isStringCatalog(path) && isFile(path))) return paths.flatMap(path => catalogPairs(path, read(path)));
+    if (paths.length && paths.every(path => hasOriginals(path) && isFile(path))) {
+      const { pairs, skipped } = ownPairs(paths.map(path => [path, read(path)]), values['source-language']);
+      if (skipped.length) throw new Error(skipped.map(([path, reason]) => path + ' — ' + reason).join('\n'));
+      if (!pairs.length) throw new Error('No translations in ' + paths.join(', ') + '. The language comes from the path, or from the head of the file');
+      return pairs;
+    }
     if (paths.length < 2) throw new Error(paths.length && !statSync(paths[0], { throwIfNoEntry: false }) ? 'Cannot find ' + paths[0] : help);
     if (values['source-language'] !== undefined) throw new Error('--source-language needs a folder');
     const [source, ...targets] = paths;

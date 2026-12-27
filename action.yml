@@ -5,13 +5,13 @@ branding:
   color: purple
 inputs:
   directory:
-    description: Folder with all catalogs, instead of source and targets. Without either, the folders in dizelint.config.json are checked. Reads JSON, ARB, JavaScript, PHP, YAML, Apple .strings, .xcstrings or Android XML files
+    description: Folder with all catalogs, instead of source and targets. Without either, the folders in dizelint.config.json are checked. Reads JSON, ARB, JavaScript, PHP, YAML, .po, XLIFF, .properties, .resx, Apple .strings, .xcstrings and Android XML files
   source-language:
     description: Language to compare with when directory is set (default en, or sourceLanguage in dizelint.config.json)
   ignore:
     description: Paths to skip when directory is set, one pattern per line
   source:
-    description: Reference JSON, ARB, JavaScript, PHP, YAML, Apple .strings, .xcstrings or Android XML path relative to the repository root
+    description: Path of the reference file, or of a single .po, XLIFF or .xcstrings file, relative to the repository root
   targets:
     description: Translation paths, one per line
   syntax:

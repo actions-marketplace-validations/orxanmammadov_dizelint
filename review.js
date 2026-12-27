@@ -6,7 +6,8 @@ import { absentFile, discover } from './lib/discover.js';
 import { summarize, toMarkdown } from './lib/summary.js';
 import { ignoring, parseConfig } from './lib/config.js';
 import { baseline, identity } from './lib/baseline.js';
-import { catalogPairs } from './lib/xcstrings.js';
+import { hasOriginals } from './lib/pairs.js';
+import { ownPairs } from './lib/originals.js';
 import { decode } from './lib/encoding.js';
 import { hardcodedIssues, readCode } from './lib/code.js';
 import { describeUse } from './lib/given.js';
@@ -84,7 +85,7 @@ function inWorkspace(root, path) {
 }
 
 export function readCatalog(root, path) {
-  if (isAbsolute(path) || !/\.(?:json|arb|php|xcstrings|strings(?:dict)?|xml|ya?ml|[cm]?[jt]s)$/i.test(path)) throw new Error('Expected a relative .json, .arb, .js, .ts, .php, .strings, .stringsdict, .xcstrings, .xml or .yml path');
+  if (isAbsolute(path) || !/\.(?:json|arb|php|xcstrings|po|xliff?|xlf|properties|resx|strings(?:dict)?|xml|ya?ml|[cm]?[jt]s)$/i.test(path)) throw new Error('Expected a relative .json, .arb, .js, .ts, .php, .strings, .stringsdict, .xcstrings, .po, .xliff, .properties, .resx, .xml or .yml path');
   const file = inWorkspace(root, path);
   if (!statSync(file).isFile()) throw new Error('Catalog must be a file inside the workspace');
   return decode(readFileSync(file), formatOf(file)).text.replace(/^\uFEFF/, '');
@@ -123,11 +124,15 @@ export function run(args, env) {
     syntax: input('SYNTAX') || config.syntax || 'auto', copied: flag(env.INPUT_COPIED, true), coverage: flag(env.INPUT_COVERAGE, false)
   } : { syntax: config.syntax ?? 'auto' };
   let pairs = [];
-  const single = !targets.length && source, catalog = single && formatOf(source) === 'xcstrings';
+  const single = !targets.length && source, catalog = single && hasOriginals(source);
   const folder = action ? input('DIRECTORY') : single;
   const folders = folder ? [folder] : source || targets.length ? [] : config.folders ?? [];
   if (action && folder && (source || targets.length)) throw new Error('Set either directory or source and targets');
-  if (catalog) pairs = catalogPairs(source, readCatalog(root, source));
+  if (catalog) {
+    const { pairs: own, skipped } = ownPairs([[source, readCatalog(root, source)]], input('SOURCE-LANGUAGE') ?? config.sourceLanguage);
+    if (skipped.length) throw new Error(source + ' — ' + skipped[0][1]);
+    pairs = own;
+  }
   else if (folders.length) {
     const patterns = [...config.ignore ?? [], ...(input('IGNORE') ?? '').split(/\r?\n/).map(line => line.trim()).filter(Boolean)];
     for (const path of folders) {

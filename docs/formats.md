@@ -48,6 +48,33 @@ String catalogs (`.xcstrings`) hold every language in one file. Pass the file or
 - Plural and device forms are checked. Texts with `substitutions` are compared as whole sentences.
 - A correction rewrites only the entry of that text, in the layout of Xcode, and marks it as `translated`.
 
+## gettext .po files
+
+Each `.po` file holds the original texts and one translation, so it is checked on its own: `dizelint locale` or `dizelint tr.po`. The language comes from the path, such as `locale/tr/LC_MESSAGES/django.po` or `plugin-tr_TR.po`, or from `Language` at the top of the file.
+
+- Variables such as `%s`, `%(name)s` and `{name}` must stay. So must a line break at the start or the end, because `msgfmt --check` refuses the file otherwise.
+- Each plural form is compared with `msgid_plural`. A form for a few numbers may leave the number out. The Russian form of 1 is also the one of 21, so it needs the number. The rule comes from `Plural-Forms`.
+- A `fuzzy` translation counts as missing, because gettext leaves it out. A correction removes the mark.
+- If the originals are only names, such as `cart.title`, the texts come from the `.po` file of the source language.
+
+## XLIFF files
+
+XLIFF 1.2 and 2.0 (`.xlf`, `.xliff`), as Angular, Symfony and Xcode write them. Like `.po` files, they are checked on their own.
+
+- Elements inside a text are shown as variables and tags: `<x id="INTERPOLATION"/>` as `{INTERPOLATION}`. A correction writes the element again.
+- A target marked as `new`, `needs-translation` or `initial` counts as missing if it still equals the source.
+
+## Java .properties and .NET .resx files
+
+`messages.properties` is compared with `messages_tr.properties`, and `Resources.resx` with `Resources.tr.resx`. The file without a language is taken as English. Set `--source-language` if it is not.
+
+- `{0,number}` and `{0,choice,…}` count as `{0}`.
+- Java's MessageFormat prints everything after a single apostrophe as it is: `L'article {0}` shows `Larticle {0}`. This is reported if the file writes `''` in other texts, and `--fix` doubles the apostrophe.
+- Files in Latin-1 stay in Latin-1. New texts get escapes such as `\u011f` where the file has them.
+- In `.resx` files only texts are read, not images or the layout of windows.
+
+The code is not searched for the texts of `.po` and XLIFF files, because their own tools collect them from it. `--outdated` leaves them out too.
+
 ## YAML files
 
 Files ending in `.yml` or `.yaml` are read as Rails, Symfony, vue-i18n and similar catalogs.

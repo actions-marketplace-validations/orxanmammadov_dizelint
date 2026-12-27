@@ -1,11 +1,11 @@
 import { check, countMessages, emptyCatalog, formatOf, holdsCatalog, localeOf, readPair, rules, syntaxes } from '../lib/check.js';
 import { applySuggestion, ManualEdit, pluralOutline, removeExtra, write } from '../lib/write.js';
 import { simpleTokens, usesIcu } from '../lib/tokens.js';
-import { absentFile, isCatalogPath, isStringCatalog, languagesIn, pairCatalogs, progress } from '../lib/pairs.js';
+import { absentFile, isCatalogPath, hasOriginals, languagesIn, pairCatalogs, progress } from '../lib/pairs.js';
 import { question, readAnswer } from '../lib/meaning.js';
 import { differentVersions, followSource, outdated, suspects, unchangedSince, wordDiff } from '../lib/outdated.js';
 import { changesOf, describeProblems, earlierPath, fileAt, GitHubError, linkTo, openRepository, parseRepository } from '../lib/github.js';
-import { catalogPairs } from '../lib/xcstrings.js';
+import { ownPairs } from '../lib/originals.js';
 import { decode, encode } from '../lib/encoding.js';
 import { fixAll } from '../lib/fix.js';
 import { findUnused, mostUnused } from '../lib/unused.js';
@@ -162,7 +162,7 @@ function show(list) {
 }
 
 // A string catalog has all languages of an app in one file.
-const sizeLimit = name => isStringCatalog(name) ? 25000000 : 5000000;
+const sizeLimit = name => hasOriginals(name) ? 25000000 : 5000000;
 
 function load(side, text, filename, typed, encoding) {
   if (new Blob([text]).size > sizeLimit(filename ?? files[side].name)) throw new Error(t('limit'));
@@ -217,12 +217,11 @@ async function openMany(found, language, repository) {
       if (!holds.has(path)) holds.set(path, holdsCatalog(file.text, formatOf(path)));
       return holds.get(path) ? file : null;
     }
-    const catalogs = paths.filter(isStringCatalog);
+    const catalogs = paths.filter(hasOriginals);
     await prepare(catalogs.map(path => () => read(path)), repository);
-    for (const path of catalogs) {
-      const file = await read(path);
-      for (const { locale, sourceLocale } of catalogPairs(path, file.text)) list.push({ source: file, target: file, locale, sourceLocale });
-    }
+    const own = ownPairs(await Promise.all(catalogs.map(async path => [path, (await read(path)).text])), languages[0]);
+    for (const { source, target, locale, sourceLocale } of own.pairs) list.push({ source: await read(source), target: await read(target), locale, sourceLocale });
+    if (!list.length && own.skipped.length) throw new Error(own.skipped[0].join(' · '));
     let source;
     for (source of languages) {
       const matched = pairCatalogs(paths, source).pairs;
@@ -231,7 +230,7 @@ async function openMany(found, language, repository) {
         const pair = { source: await catalog(from), target: absent ? entry(target, blank(target), true) : await catalog(target), locale, sourceLocale };
         if (pair.source && pair.target) list.push(pair);
       }
-      if (catalogs.length || list.length) break;
+      if (list.length) break;
     }
     if (!list.length) throw new Error(t('noPairs'));
     if (dirty() && !confirm(t('discard'))) { toast(''); return render(); }
@@ -304,7 +303,7 @@ function askTwo(first) {
     '<p role="alert" id="invalid"></p><div class="row"><div class="spacer"></div><button class="primary" id="compare">' + t('compare') + '</button></div>');
   async function take(side, file) {
     if (!file) return;
-    if (isStringCatalog(file.name)) { if (await openMany(new Map([[file.name, file]]))) $('modal').close(); else $('invalid').textContent = $('toast').textContent; return; }
+    if (hasOriginals(file.name)) { if (await openMany(new Map([[file.name, file]]))) $('modal').close(); else $('invalid').textContent = $('toast').textContent; return; }
     try {
       if (file.size > sizeLimit(file.name)) throw new Error(t('limit'));
       if (!isCatalogPath(file.name) && !/\.xml$/i.test(file.name)) throw new Error(t('fileTypes'));
@@ -486,14 +485,14 @@ function fileBox(side) {
   html(side, '<div class="file-info"><div class="label">' + t(side) + '</div><strong dir="auto">' + esc(file.name) + '</strong></div>' +
     '<button class="square" id="' + side + 'Paste"></button>' +
     '<button class="border" id="' + side + 'Pick">' + t('change') + '</button>' +
-    '<input type="file" accept=".json,.arb,.js,.mjs,.cjs,.ts,.mts,.cts,.php,.yml,.yaml,.xml,.strings,.stringsdict,.xcstrings" multiple hidden id="' + side + 'File">');
+    '<input type="file" accept=".json,.arb,.js,.mjs,.cjs,.ts,.mts,.cts,.php,.yml,.yaml,.xml,.strings,.stringsdict,.xcstrings,.po,.xlf,.xliff,.properties,.resx" multiple hidden id="' + side + 'File">');
   button(side + 'Paste', 'edit', t('paste') + ' · ' + t(side));
   $(side + 'Paste').onclick = () => rawEditor(side);
   $(side + 'Pick').onclick = () => $(side + 'File').click();
   async function upload(f) {
     if (!f) return;
     try {
-      if (isStringCatalog(f.name)) {
+      if (hasOriginals(f.name)) {
         if (await openMany(new Map([[f.name, f]])) && $('modal').open) $('modal').close();
         return;
       }
@@ -758,7 +757,7 @@ function limiter(size) {
 }
 
 // Files whose history was not read yet.
-const unread = () => [...new Set(pairs.filter(pair => !pair.past && !pair.error && !pair.target.absent).map(pair => pair.source))];
+const unread = () => [...new Set(pairs.filter(pair => !pair.past && !pair.error && !pair.target.absent && !/\.(?:po|xliff?|xlf)$/i.test(pair.source.name)).map(pair => pair.source))];
 
 // Compare the source with its earlier versions to find translations that nobody updated, in every language.
 async function readPast() {
@@ -923,7 +922,7 @@ function commit(issue, value) {
     const { source, target } = files, options = optionsFor(files);
     const updated = value !== undefined && value === issue.suggestion ? applySuggestion(source.text, target.text, options, issue)
       : write(source.text, target.text, options, issue.path, value);
-    check(source.text, updated, options);
+    check(source === target ? updated : source.text, updated, options);
     remember();
     files.target.text = updated;
     analyseShared();
@@ -956,6 +955,8 @@ function explanation(issue) {
   const code = value => '<code>' + esc(value) + '</code>', list = values => [...new Set(values)].map(code).join(', '), language = esc(targetName());
   const say = (key, values = {}) => t(key).replace(/\[(\w+)\]/g, (_, name) => values[name] ?? '');
   const { missing = [], unexpected = [] } = issue;
+  if (issue.quoted) return [say('say_quoted', { missing: list(missing) }), say('why_quoted', { missing: list(missing) })];
+  if (issue.fuzzy) return [say('say_fuzzy'), say('why_fuzzy')];
   if (['placeholder', 'tag'].includes(issue.code)) {
     const kind = issue.code === 'tag' ? 'tag' : 'var';
     if (String([...missing].sort()) === String([...unexpected].sort())) return [say('say_order'), say('why_order')];
@@ -1006,7 +1007,7 @@ function detail() {
   }
   const translation = from('target', issue), language = esc(targetName());
   const [title, why] = explanation(issue);
-  const removable = !isStringCatalog(files.target.name);
+  const removable = files.source !== files.target;
   const plurals = issue.code === 'missing' && issue.sourceType === 'composed' && pluralOutline(files.source.text, files.target.text, optionsFor(files), issue.path);
   const editable = !['extra', 'duplicate', 'type'].includes(issue.code) && issue.sourceType === 'string' && side === 'target';
   html('detail', '<div class="row detail-head"><h3 class="' + issue.code + '">' + t(issue.code) + '</h3>' +
