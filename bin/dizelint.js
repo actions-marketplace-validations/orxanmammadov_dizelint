@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { parseArgs } from 'node:util';
 import { check, CatalogError, countMessages, emptyCatalog, formatOf, localeOf, pointer, readPair, repeats, rules, syntaxes } from '../lib/check.js';
 import { absentFile, discover } from '../lib/discover.js';
@@ -8,6 +9,7 @@ import { removeExtra } from '../lib/write.js';
 import { summarize, toMarkdown, toTable } from '../lib/summary.js';
 import { ignoring, parseConfig } from '../lib/config.js';
 import { baseline, identity } from '../lib/baseline.js';
+import { applyRows, fromSheet, labelOf, rowsFor, toSheet } from '../lib/exchange.js';
 import { hasOriginals } from '../lib/pairs.js';
 import { ownPairs } from '../lib/originals.js';
 import { decode, encode } from '../lib/encoding.js';
@@ -27,6 +29,8 @@ const help = [
   'dizelint init [FOLDER ...]                       Set up a check for every pull request',
   'dizelint unused [--remove]                       List texts that no code uses, or remove them in every language',
   'dizelint hardcoded [--fix]                       List texts that are written in the code, or use the key they already have',
+  'dizelint export [LANGUAGE ...]                   Write the texts that need a translator to an Excel file per language',
+  'dizelint import FILE.xlsx [FILE2 ...]            Put the translated texts of these files into the project',
   'dizelint accept                                  Add all current findings to the known ones (baseline)',
   'dizelint [options] SOURCE TARGET [TARGET2 ...]    JSON, ARB, JS, TS, PHP, .strings, .properties, .resx, XML or YAML files',
   'dizelint [options] FILE.po                       Files with their original texts: .po, .xliff, .xcstrings',
@@ -234,6 +238,63 @@ function fixHardcoded(texts, catalog, pairs, read, encodings) {
   return texts.filter(text => !done.has(text));
 }
 
+// Write an Excel file per language for the people who translate.
+function exportTexts(pairs, wanted, values, history, read) {
+  const same = (a, b) => a.toLowerCase().replaceAll('_', '-') === b.toLowerCase().replaceAll('_', '-'), labels = [...new Set(pairs.map(labelOf))].sort();
+  const unknown = wanted.find(name => !labels.some(label => same(label, name)));
+  if (unknown !== undefined) throw new Error('No language ' + unknown + ' here. There ' + (labels.length === 1 ? 'is ' : 'are ') + labels.join(', '));
+  let problems = 0;
+  for (const label of labels.filter(label => !wanted.length || wanted.some(name => same(name, label)))) {
+    const rows = [];
+    let left = 0;
+    for (const { source, target, locale, sourceLocale, absent } of pairs.filter(pair => labelOf(pair) === label)) {
+      try {
+        const options = { format: formatFor(source, target), syntax: values.syntax, sourceLocale: localeOf(sourceLocale ?? source), locale: localeOf(locale ?? target) };
+        const sourceText = read(source), targetText = absent ? emptyCatalog[options.format] : read(target), { issues } = check(sourceText, targetText, options);
+        if (history && !absent) issues.push(...findOutdated(source, [{ target, options }], { read, decode: (data, format) => decode(data, format).text, since: values.since }).get(options) ?? []);
+        const found = rowsFor({ source, target, language: label, sourceText, targetText, options, issues });
+        rows.push(...found.rows);
+        left += found.left;
+      } catch (error) {
+        if (!(error instanceof CatalogError)) throw error;
+        problems++;
+        console.error('DizeLint — ' + clean((error.side === 'source' ? source : target) + ':' + error.line + ' ' + error.detail));
+      }
+    }
+    const file = 'translations-' + label.replace(/[^\w-]+/g, '-') + '.xlsx', n = value => value.toLocaleString('en') + (value === 1 ? ' text' : ' texts');
+    const more = left ? ', ' + n(left) + ' need a change in the file itself' : '';
+    if (!rows.length) { console.log(label + ': nothing to translate' + more); continue; }
+    if (existsSync(file)) throw new Error(file + ' is already here. Import it, or delete it first');
+    writeFileSync(file, Buffer.concat(toSheet(rows, label)));
+    console.log(file + ': ' + n(rows.length) + more);
+  }
+  if (!problems) console.log('\nFill in the column "Translation" and run "dizelint import" with the file. Nothing else has to change.');
+  return problems ? 2 : 0;
+}
+
+// Read these files again, once they are filled in.
+async function importTexts(pairs, names, values, read, encodings) {
+  if (!names.length) throw new Error('Name the Excel file, as in "dizelint import translations-tr.xlsx"');
+  const texts = new Map(), readMaybe = path => texts.has(path) ? texts.get(path) : isFile(path) ? read(path) : undefined;
+  const report = [];
+  let failed = false;
+  for (const name of names) {
+    let rows;
+    try { rows = await fromSheet(readFileSync(name)); } catch (error) { throw new Error(name + ' — ' + error.message); }
+    const { files, done, same, refused } = applyRows(rows, pairs, readMaybe, values.syntax);
+    for (const [file, text] of files) texts.set(file, text);
+    for (const { line, key, reason } of refused) report.push('  ' + clean(name + ':' + line + '  ' + key + '  ' + reason));
+    report.push(clean(name) + ': ' + done + (done === 1 ? ' text' : ' texts') + ' written to ' + files.size + (files.size === 1 ? ' file' : ' files') + ', ' + same + ' empty or unchanged' + (refused.length ? ', ' + refused.length + ' refused' : ''));
+    failed ||= refused.length > 0;
+  }
+  for (const [file, text] of texts) {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, encode(text, encodings.get(file)));
+  }
+  console.log(report.join('\n'));
+  return failed ? 1 : 0;
+}
+
 // List the texts that are written in the code.
 function hardcoded(pairs, values, read, encodings, own) {
   if (!['text', 'json'].includes(values.format)) throw new Error('"hardcoded" knows the formats text and json');
@@ -273,7 +334,7 @@ function run() {
   if (values.help) { console.log(help); return 0; }
   if (values.version) { console.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version); return 0; }
   // A folder may have the name of a command.
-  const command = ['init', 'accept', 'unused', 'hardcoded'].includes(positionals[0]) && !existsSync(positionals[0]) ? positionals.shift() : undefined;
+  const command = ['init', 'accept', 'unused', 'hardcoded', 'export', 'import'].includes(positionals[0]) && !existsSync(positionals[0]) ? positionals.shift() : undefined;
   const plain = !command && !positionals.length && process.argv.length === 2;
   const encodings = new Map();
   const read = file => {
@@ -291,6 +352,10 @@ function run() {
   if (command && ((values.fix && command !== 'hardcoded') || values.prune)) throw new Error('Use --fix and --prune without "' + command + '"');
   if (values.sure && command !== 'unused') throw new Error('--sure belongs to "unused"');
   if (values.remove && command !== 'unused') throw new Error('--remove belongs to "unused". Use --prune for keys that the source does not have');
+  // These take languages and Excel files, and find the folders by themselves.
+  const subjects = [];
+  if (command === 'export') for (const name of positionals.splice(0)) (isFolder(name) && !localeOf(name) ? positionals : subjects).push(name);
+  if (command === 'import') subjects.push(...positionals.splice(0));
   const github = command === 'init' && usesGitHub();
   const choose = command === 'init' && values.only === undefined;
   if (choose) values.only = 'duplicate,type,placeholder,icu,tag';
@@ -320,6 +385,8 @@ function run() {
   const previous = values.baseline === undefined || command ? new Set() : baseline(read(values.baseline));
   const reports = [], entries = [], problems = new Set(), seen = new Set();
   if (command === 'unused') return unused(pairs, values, config, read, encodings, [configFile, values.baseline]);
+  if (command === 'export') return exportTexts(pairs, subjects, values, history, read);
+  if (command === 'import') return importTexts(pairs, subjects, values, read, encodings);
   if (command === 'hardcoded') return hardcoded(pairs, values, read, encodings, [configFile, values.baseline]);
   // Without --code only --prune looks at the code, and "hardcoded" when --only names it.
   const inCode = values.only !== undefined && selected.includes('hardcoded');

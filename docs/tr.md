@@ -30,6 +30,7 @@ Ayar dosyasını ve GitHub iş akışını yazar. Bugünkü sorunlar bir kez kay
 - **Eksik metinler ve çoğul biçimleri**
 - **Koddaki hatalar**
 - **Kullanılmayan metinler:** `npx dizelint unused` hiçbir kodun göstermediği metinleri ve kodun onları hangi commit’te bıraktığını listeler. `--remove` onları bütün dillerden siler.
+- **Excel’de çeviri:** `npx dizelint export tr`, eksik ve bozuk metinleri bir Excel dosyasına yazar. Çevirmen doldurunca `npx dizelint import translations-tr.xlsx` metinleri yerlerine koyar ve değişkeni bozulanları reddeder.
 - **Koda yazılmış metinler:** `npx dizelint hardcoded`, `<button>Save</button>` gibi hiçbir dile çevrilemeyen metinleri listeler. Metin dil dosyasında zaten varsa anahtarını da gösterir. `--fix` metnin yerine o anahtarı yazar.
 
 Çevirinin güzel olup olmadığını değerlendirmez. Yanlış bir bulguyu `dizelint accept` ile bilinenlere ekleyebilirsin.

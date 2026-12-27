@@ -5,6 +5,7 @@ import { absentFile, isCatalogPath, hasOriginals, languagesIn, pairCatalogs, pro
 import { question, readAnswer } from '../lib/meaning.js';
 import { differentVersions, followSource, outdated, suspects, unchangedSince, wordDiff } from '../lib/outdated.js';
 import { changesOf, describeProblems, earlierPath, fileAt, GitHubError, linkTo, openRepository, parseRepository } from '../lib/github.js';
+import { applyRows, fromSheet, labelOf, rowsFor, toSheet } from '../lib/exchange.js';
 import { ownPairs } from '../lib/originals.js';
 import { decode, encode } from '../lib/encoding.js';
 import { fixAll } from '../lib/fix.js';
@@ -1087,12 +1088,49 @@ $('openForm').onsubmit = event => { event.preventDefault(); openAddress($('addre
 $('example').onclick = openExample;
 $('two').onclick = () => askTwo();
 $('more').onclick = () => {
+  const language = targetName();
   open(t('more'), '<label class="label" for="syntax">' + t('format') + '</label><p class="soft">' + t('formatText') + '</p><select id="syntax">' + syntaxes.map(s => '<option value="' + s + '">' + ({ icu: 'ICU', laravel: 'Laravel' }[s] ?? t(s)) + '</option>').join('') + '</select>' +
+    '<div class="option"><div class="label">' + t('sheet') + '</div><p class="soft">' + t('sheetText') + '</p><div class="row"><button class="border" id="toSheet">' + t('sheetSave') + ' · ' + esc(language) + '</button><button class="border" id="fromSheet">' + t('sheetOpen') + '</button></div><input type="file" accept=".xlsx" hidden id="sheetFile"><p role="alert" id="invalid"></p></div>' +
     '<div class="option"><div class="label">' + t('report') + '</div><p class="soft">' + t('reportText') + '</p><button class="border" id="report">' + t('reportSave') + '</button></div>');
   $('syntax').value = syntax;
   $('syntax').onchange = e => { syntax = e.target.value; resetFilters(); analyseAll(pairs).then(done => { if (done) { render(); toast(t('checked')); } }); };
   $('report').onclick = saveReport;
+  $('toSheet').onclick = saveSheet;
+  $('fromSheet').onclick = () => $('sheetFile').click();
+  $('sheetFile').onchange = event => event.target.files[0] && openSheet(event.target.files[0]);
 };
+
+// The command line names files from inside the project, without the folder that was opened here.
+const inProject = path => folder && !folder.repository ? path.split('/').slice(1).join('/') : path;
+const shortPairs = () => pairs.map(pair => ({ source: inProject(pair.source.name), target: inProject(pair.target.name), locale: pair.locale, sourceLocale: pair.sourceLocale, pair }));
+
+// The texts of this language that need a translator, as an Excel file.
+function saveSheet() {
+  const own = shortPairs(), label = labelOf(own.find(({ pair }) => pair === files)), rows = [];
+  let left = 0;
+  for (const one of own) if (labelOf(one) === label && !one.pair.error) {
+    const { source, target, result } = one.pair, found = rowsFor({ source: one.source, target: one.target, language: label, sourceText: source.text, targetText: target.text, options: optionsFor(one.pair), issues: result.issues });
+    rows.push(...found.rows);
+    left += found.left;
+  }
+  if (!rows.length) { $('invalid').textContent = t('sheetEmpty'); return; }
+  download('translations-' + label.replace(/[^\w-]+/g, '-') + '.xlsx', new Blob(toSheet(rows, label)));
+  if (left) toast(left + ' ' + t('sheetLeft'));
+}
+
+// Read it again, once it is filled in. One undo step takes everything back.
+async function openSheet(file) {
+  try {
+    if (file.size > 25000000) throw new Error(t('limit'));
+    const rows = await fromSheet(await file.arrayBuffer()), own = shortPairs(), entries = new Map(own.flatMap(({ source, target, pair }) => [[source, pair.source], [target, pair.target]]));
+    const { files: changed, done, refused } = applyRows(rows, own, path => entries.get(path)?.text, syntax), together = {};
+    for (const [path, text] of changed) { remember(entries.get(path), together); entries.get(path).text = text; }
+    if (!await analyseAll(pairs)) return;
+    render();
+    open(t('sheet'), '<p>' + done + ' ' + t('sheetDone') + '</p>' + (refused.length ? '<p>' + refused.length + ' ' + t('sheetRefused') + '</p><ul class="places">' + refused.map(({ line, key, code, issue }) => '<li><code>' + esc(key) + '</code><span>' + t('line') + ' ' + line + ': ' + (issue ? explanation(issue)[0] : t(code === 'manual' ? 'manual' : 'sheet_' + code)) + '</span></li>').join('') + '</ul>' : ''));
+    toast('');
+  } catch (error) { if ($('invalid')) $('invalid').textContent = t('error') + ' ' + error.message; else toast(error.message); }
+}
 $('close').onclick = () => $('modal').close();
 $('help').onclick = () => open(t('help'), ['help_what', 'help_open', 'help_fix', 'help_save', 'help_percent'].map(k => '<p>' + t(k) + '</p>').join(''));
 $('licenses').onclick = () => open(t('licenses'), $('credits').innerHTML);

@@ -12,6 +12,8 @@ dizelint init [FOLDER ...]
 dizelint accept
 dizelint unused [--remove]
 dizelint hardcoded [--fix]
+dizelint export [LANGUAGE ...] [--outdated]
+dizelint import FILE.xlsx ...
 
 dizelint [--syntax auto|simple|icu|laravel] [--only RULES] [--strict] [--locale TAG]
          [--format text|json|github|table|markdown] [--fix] [--prune] [--code FOLDER|FILE] [--keep PATTERN] [--outdated] [--since BRANCH|COMMIT] [--judge COMMAND] [--baseline REPORT.json]
@@ -160,6 +162,30 @@ It copies the call from the same file, so it changes only files that translate o
 - `--strict` exits with 1 when there are findings, and `--format json` writes the list for other tools.
 
 To keep new ones out of a project that has some, add `"hardcoded"` to `only` in the settings file and run `dizelint accept` once. From then on the check and the GitHub Action report only new texts, as warnings, or as errors with `"strict": true`.
+
+## Translate in Excel
+
+For people who translate and do not work with these files:
+
+```text
+$ npx dizelint export tr
+translations-tr.xlsx: 14 texts
+```
+
+The Excel file lists each missing and broken text with its original. A note tells which variables to keep, or for which numbers a plural form is. With `--outdated` it also has the translations whose original changed. The translator fills in the column "Translation" in Excel, Google Sheets or LibreOffice and sends the file back:
+
+```text
+$ npx dizelint import translations-tr.xlsx
+  translations-tr.xlsx:6  /cart/total  Write {price} in place of {fiyat}
+translations-tr.xlsx: 13 texts written to 3 files, 0 empty or unchanged, 1 refused
+```
+
+- Each text goes to its place in its file, in every format that DizeLint knows. A language file that does not exist yet is created.
+- A text that would lose a variable is refused. So is one whose original changed since the export. The exit code is then 1.
+- Empty rows are skipped, so a file can come back half done. Rows may be sorted and columns moved.
+- Texts in `.stringsdict` files and those with several plurals are not in the Excel file. The command tells how many there are.
+
+The browser page has the same under **Options**.
 
 ## Compare languages
 

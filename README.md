@@ -71,6 +71,7 @@ Findings appear as annotations on the pull request and in the summary of the run
 | `dizelint --fix` | Restore renamed variables |
 | `dizelint --only outdated` | List translations that are older than their original |
 | `dizelint unused` | List texts that no code uses. `--remove` deletes them in every language |
+| `dizelint export` | Write the texts that need a translator to an Excel file per language. `dizelint import` puts them back |
 | `dizelint hardcoded` | List texts that are written in the code. `--fix` uses the key they already have |
 
 [All options and the settings file](https://github.com/orxanmammadov/dizelint/blob/main/docs/command-line.md)
