@@ -9,6 +9,7 @@ import { baseline, identity } from './lib/baseline.js';
 import { catalogPairs } from './lib/xcstrings.js';
 import { decode } from './lib/encoding.js';
 import { readCode } from './lib/code.js';
+import { describeUse } from './lib/given.js';
 import { keeping, readSources } from './lib/usage.js';
 import { excerpts, findOutdated, groupOutdated } from './lib/history.js';
 
@@ -194,15 +195,15 @@ export function run(args, env) {
     if (severity === 'error') errors++;
     console.log(action ? '::' + severity + ' file=' + escape(source).replaceAll(':', '%3A').replaceAll(',', '%2C') + ',line=' + sourceLine + ',title=DizeLint::' + message : '  ' + severity + ' ' + escape(source) + ':' + sourceLine + ' ' + message);
   }
-  // Keys that the code asks for, with "code" in the settings.
-  if (config.code && config.code[0] !== 'none' && (!config.only || config.only.includes('undefined'))) {
+  // Keys and variables that the code asks for, with "code" in the settings.
+  if (config.code && config.code[0] !== 'none' && (!config.only || config.only.some(code => code === 'undefined' || code === 'unfilled'))) {
     for (const path of config.code) if (isAbsolute(path) || !inWorkspace(root, path)) throw new Error('Expected a relative path in "code"');
     const paths = new Set(pairs.map(pair => pair.source)), get = path => readCatalog(root, path), texts = [];
     for (const path of paths) try { texts.push(get(path)); } catch { /* reported above */ }
     const uses = readCode(config.code, { root, keep: keeping(config.keep), catalogs: texts, skip: pairs.flatMap(pair => [pair.source, pair.target]) });
-    for (const { source, file, issues } of uses.undefinedKeys(readSources(paths, get), ignoring(config.ignore))) {
-      for (const issue of issues.filter(item => !accepted.has(identity(source, file, item)))) {
-        const severity = config.strict ? 'error' : issue.severity, message = escape(issue.path[0] + ' — the code asks for this key, but the source does not have it');
+    for (const { source, file, issues } of uses.codeIssues(readSources(paths, get), ignoring(config.ignore))) {
+      for (const issue of issues.filter(item => (!config.only || config.only.includes(item.code)) && !accepted.has(identity(source, file, item)))) {
+        const severity = config.strict ? 'error' : issue.severity, message = escape(issue.path[0] + ' — ' + describeUse(issue));
         if (severity === 'error') errors++;
         console.log(action ? '::' + severity + ' file=' + escape(file).replaceAll(':', '%3A').replaceAll(',', '%2C') + ',line=' + issue.line + ',title=DizeLint::' + message : '  ' + severity + ' ' + escape(file) + ':' + issue.line + ' ' + message);
       }

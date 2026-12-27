@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readPair } from '../lib/check.js';
-import { findUses } from '../lib/usage.js';
+import { findUses, readSources } from '../lib/usage.js';
 
 const uses = (files, ...catalogs) => findUses(new Map(Object.entries(files)), catalogs);
 const used = (text, key, { file = 'a.js', catalog = 'l/tr.json', ...rest } = {}) => uses({ [file]:text }, ...Object.values(rest)).use(key.split('/'), catalog) !== undefined;
@@ -116,4 +116,51 @@ test('--prune also works with absolute paths', t => {
   const p = project(t, { 'l/en.json':'{"a":"x"}', 'l/tr.json':'{"a":"y","old.key":"z"}', 'src/a.js':"t('a')" });
   p.run('bin/dizelint.js', p.path('l'), '--prune');
   assert.equal(p.read('l/tr.json'), '{"a":"y"}');
+});
+
+const gaps = (texts, code, file = 'a.vue', name = 'l/en.json') => {
+  const text = JSON.stringify(texts);
+  return uses({ [file]:code }).unfilledTexts(readSources([name], () => text)).flatMap(r => r.issues.map(i => i.path[0] + ':' + i.line + ' ' + i.severity + ' ' + i.missing.join(' ')));
+};
+test('finds variables that the code does not hand over', () => {
+  const texts = { hi:'Hi {name}, {n} new', a:{ b:'{cause}: {message}' }, here:'Click {here}', at:'{0} of {1}', icu:'{count, plural, one {# file} other {# files}} in {place}' };
+  assert.deepEqual(gaps(texts, "x\nt('hi', { name })\nt('a.b', { message: f(')'), 'cause': `${x}` })"), ['hi:2 error {n}']);
+  assert.deepEqual(gaps(texts, "{{ $t('hi') }}"), ['hi:1 warning {name} {n}']);
+  assert.deepEqual(gaps(texts, "t('at', [a, b]) + t('at', [a])"), ['at:1 error {1}']);
+  assert.deepEqual(gaps(texts, "t('icu', { count: 1 })", 'a.ts'), ['icu:1 error {place}']);
+  assert.deepEqual(gaps(texts, 'intl.formatMessage({ id: "a.b" }, { cause })', 'a.tsx'), ['a.b:1 error {message}']);
+  assert.deepEqual(gaps(texts, '<FormattedMessage id="a.b" values={{ cause: <b>x</b> }} />', 'a.tsx'), ['a.b:1 error {message}']);
+  assert.deepEqual(gaps(texts, '<i18n-t tag="p" keypath="here">\n<a>x</a></i18n-t>'), ['here:1 error {here}']);
+  assert.deepEqual(gaps(texts, '<i18n-t keypath="here"><template #here><a>x</a></template></i18n-t>'), []);
+  assert.deepEqual(gaps(texts, '<i18n-t keypath="at"><a>x</a><b>y</b></i18n-t>'), []);
+});
+test('leaves out calls that cannot be judged', () => {
+  const texts = { hi:'Hi {name}', two:'{{a}} {b}', three:'{{a}} x' };
+  for (const code of ["t('hi', values)", "t('hi', { ...values })", "t('hi', { [key]: 1 })", "t('hi').replace('{name}', x)", "format(t('hi'), x)", "// t('hi')", "<!-- \nt('hi') -->",
+    "t('hi', { values: { name } })", "t('hi', { values })", "t('hi' + x)", "at('hi')", "t('unknown')", "const p = '{name}'; t('hi')"]) assert.deepEqual(gaps(texts, code), [], code);
+  assert.deepEqual(gaps(texts, "t('hi')", 'src/a.test.js'), []);
+  assert.deepEqual(gaps({ two:'{{a}} {b}', three:'{{a}} x' }, "t('two', { a })", 'a.js'), []);
+  assert.deepEqual(gaps({ a:'{{x}}, {{y}}' }, "t('a', { x })", 'a.js'), ['a:1 error {{y}}']);
+});
+test('broken code does not take long', () => {
+  for (const part of ['<Trans ', "t('a', {", 'formatMessage({', '<!--', '<i18n-t keypath="a">', "t('a', `${", "t('a', '"]) {
+    const start = performance.now();
+    gaps({ a:'{x}' }, part.repeat(5000));
+    assert.ok(performance.now() - start < 5000, part);
+  }
+});
+test('cli and action report unfilled variables', t => {
+  const p = project(t, { 'l/en.json':'{"a":"{x} {y}"}', 'l/tr.json':'{"a":"{y} {x}"}', 'src/a.js':"t('a', { x })\n" });
+  const result = p.run('bin/dizelint.js', 'l', '--code', 'src');
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /src\/a\.js:1 {2}error {2}unfilled \/a — the text needs \{y\}, but the code gives only x/);
+  p.put('dizelint.config.json', '{"folders":["l"],"code":["src"],"only":["unfilled"]}');
+  const action = p.run('review.cjs');
+  assert.equal(action.status, 1, action.stderr);
+  assert.match(action.stdout, /::error file=src\/a\.js,line=1,title=DizeLint::a — the text needs \{y\}/);
+  p.put('dizelint.config.json', '{"folders":["l"],"code":["src"],"only":["undefined"]}');
+  assert.equal(p.run('review.cjs').status, 0);
+  p.put('dizelint.config.json', '{"folders":["l"],"code":["src"]}');
+  p.put('b.json', p.run('bin/dizelint.js', '--format', 'json').stdout);
+  assert.equal(p.run('bin/dizelint.js', '--baseline', 'b.json').status, 0);
 });

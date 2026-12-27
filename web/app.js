@@ -705,7 +705,8 @@ async function scanCode() {
     if (folder !== own) return;
     const sources = new Map(pairs.map(pair => [pair.source.name, pair.source.text]));
     const uses = index.finish([...sources.values()]);
-    own.code = { uses, missing: uses.undefinedKeys(readSources(sources.keys(), path => sources.get(path))) };
+    const trees = readSources(sources.keys(), path => sources.get(path));
+    own.code = { uses, missing: uses.undefinedKeys(trees), unfilled: uses.unfilledTexts(trees) };
     render();
     toast('');
   } catch (error) { toast(error instanceof GitHubError ? explain(error) : error.message); }
@@ -855,19 +856,21 @@ function renderCode() {
     $('scan').onclick = async () => { $('scan').disabled = true; await scanCode(); if ($('scan')) $('scan').disabled = false; };
     return;
   }
-  const { uses, missing } = folder.code, count = missing.reduce((sum, { issues }) => sum + issues.length, 0);
+  const { uses, missing, unfilled } = folder.code, [count, gaps] = [missing, unfilled].map(list => list.reduce((sum, { issues }) => sum + issues.length, 0));
   const extras = pairs.reduce((sum, pair) => sum + pair.result.issues.filter(issue => issue.code === 'extra').length, 0);
   html('code', '<h3>' + t('codeTitle') + '</h3><p>' + uses.size + ' ' + t('scanned') + '</p>' + (count ? '<button class="border" id="lost">' + count + ' ' + t('lost') + '</button>' : '<p>' + t('noneLost') + '</p>') +
+    (gaps ? '<button class="border" id="gaps">' + gaps + ' ' + t('gaps') + '</button>' : '') +
     (extras ? '<button class="border" id="prune">' + t('prune') + '</button>' : ''));
-  if (count) $('lost').onclick = showLost;
+  if (count) $('lost').onclick = () => showPlaces('lost', folder.code.missing);
+  if (gaps) $('gaps').onclick = () => showPlaces('gaps', folder.code.unfilled);
   if (extras) $('prune').onclick = () => { if (confirm(t('pruneConfirm'))) changeAll((pair, ...rest) => removeExtra(...rest, undefined, path => uses.use(path, pair.target.name)), t('pruned')); };
 }
 
-function showLost() {
+function showPlaces(name, list) {
   const { repository } = folder;
-  open(t('lostTitle'), '<p>' + t('lostAbout') + '</p><ul class="places">' + folder.code.missing.flatMap(({ file, issues }) => issues.map(issue => {
+  open(t(name + 'Title'), '<p>' + t(name + 'About') + '</p><ul class="places">' + list.flatMap(({ file, issues }) => issues.map(issue => {
     const place = esc(file + ':' + issue.line);
-    return '<li><code>' + esc(issue.path[0]) + '</code>' + (repository ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(linkTo(repository, 'blob', file, issue.line)) + '">' + place + '</a>' : '<span>' + place + '</span>') + '</li>';
+    return '<li><code>' + esc(issue.path[0]) + '</code>' + (issue.missing ? '<span>' + t('gapsNeeds') + ' <code>' + esc(issue.missing.join(' ')) + '</code></span>' : '') + (repository ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(linkTo(repository, 'blob', file, issue.line)) + '">' + place + '</a>' : '<span>' + place + '</span>') + '</li>';
   })).join('') + '</ul>');
 }
 

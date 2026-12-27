@@ -82,6 +82,22 @@ dizelint locales --code src
 
 This reports calls such as `t('cart.titel')`, `$t()`, `__()`, `<Trans i18nKey>` and `<FormattedMessage id>` whose key is in no source catalog, so people would see the key itself. The rule is called `undefined`. A call with a default text is a warning. Only keys with a group that a catalog has (`cart`) are reported, because others may belong to a library. Tests and comments are left out. Set `"code": ["src"]` in the settings file to include it in every run and in the GitHub Action.
 
+## Find variables that the code never fills in
+
+The same command compares the variables of a text with the ones the code hands over. The rule is called `unfilled`. For example, the text is `"Request timed out during {phase}. {message}"` and the code says:
+
+```js
+t('error.timeout', { phase: error.phase })
+```
+
+People then see a gap or `{message}`, in every language, and no comparison of translations can find it.
+
+- It reads `t()`, `$t()`, `tc()`, `translate()`, `formatMessage()`, `<Trans>`, `<FormattedMessage>` and `<i18n-t>` with its slots, in JavaScript, TypeScript, Vue, Svelte, Astro and HTML files. PHP, Swift, Kotlin and Dart are not read for this.
+- A call counts only when everything it hands over is written there. `t('key', values)` and `t('key', { ...values })` are left alone.
+- A call that hands over some variables but not all is an error. A call without any is a warning, because the code may fill the text in later.
+
+`dizelint locales --code src --only undefined,unfilled` shows only the findings in the code.
+
 ## Compare languages
 
 ```text

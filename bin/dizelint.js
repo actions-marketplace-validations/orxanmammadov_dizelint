@@ -12,6 +12,7 @@ import { isStringCatalog } from '../lib/pairs.js';
 import { catalogPairs } from '../lib/xcstrings.js';
 import { decode, encode } from '../lib/encoding.js';
 import { readCode } from '../lib/code.js';
+import { describeUse } from '../lib/given.js';
 import { keeping, readSources } from '../lib/usage.js';
 import { question, readAnswer } from '../lib/meaning.js';
 import { spawnSync } from 'node:child_process';
@@ -67,7 +68,8 @@ function describe(issue) {
   if (issue.code === 'type') return 'expected ' + issue.sourceType + ', found ' + issue.targetType;
   if (issue.code === 'icu') return issue.side + ' — ' + issue.detail;
   if (issue.code === 'outdated') return 'translated when the source said ' + JSON.stringify(issue.before);
-  return { undefined: 'the code asks for this key, but the source does not have it', duplicate: 'key appears twice, the text on line ' + issue.firstLine + ' is lost', blank: 'empty translation', untranslated: 'same text as the source', missing: 'key absent from target', extra: 'key absent from source' }[issue.code];
+  if (issue.code === 'undefined' || issue.code === 'unfilled') return describeUse(issue);
+  return { duplicate: 'key appears twice, the text on line ' + issue.firstLine + ' is lost', blank: 'empty translation', untranslated: 'same text as the source', missing: 'key absent from target', extra: 'key absent from source' }[issue.code];
 }
 
 function formatFor(source, target) {
@@ -248,7 +250,7 @@ function run() {
   }
   for (const { issue, report } of old) report.issues.push(issue);
   if (old.length && values.strict) failed = true;
-  if (folder && uses) for (const { source, file, issues } of uses.undefinedKeys(readSources(sources, read), ignoring(values.ignore))) {
+  if (folder && uses) for (const { source, file, issues } of uses.codeIssues(readSources(sources, read), ignoring(values.ignore))) {
     const found = issues.filter(i => selected.includes(i.code) && !previous.has(identity(source, file, i)));
     if (!found.length) continue;
     if (found.some(i => values.strict || i.severity === 'error')) failed = true;
