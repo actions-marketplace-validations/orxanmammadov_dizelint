@@ -5,6 +5,8 @@ import { absentFile, isCatalogPath, isStringCatalog, languagesIn, pairCatalogs, 
 import { describeProblems, GitHubError, linkTo, openRepository, parseRepository } from '../lib/github.js';
 import { catalogPairs } from '../lib/xcstrings.js';
 import { decode, encode } from '../lib/encoding.js';
+import { fixAll } from '../lib/fix.js';
+import { zip } from '../lib/zip.js';
 import { icon } from './ui.js';
 import turkish from './tr.json';
 import english from './en.json';
@@ -28,7 +30,6 @@ let pairs = samples(), files = pairs[0], folder = null;
 const optionsFor = ({ source, target, locale, sourceLocale }) => ({ syntax, format: formatOf(source.name), targetFormat: formatOf(target.name),
   sourceLocale: localeOf(sourceLocale ?? source.name), locale: localeOf(locale ?? target.name) });
 const blank = name => emptyCatalog[formatOf(name)] + '\n';
-const isJson = name => ['json', 'arb'].includes(formatOf(name));
 const extension = name => /\.\w+$/.exec(name)?.[0] ?? '.json';
 // Pasted text has no file name, so its first characters decide.
 function typeOf(text, name) {
@@ -41,15 +42,26 @@ function typeOf(text, name) {
   return extension(name);
 }
 let result, data, active, filtered, sample = true, syntax = 'auto', timer, run = 0;
-const dirty = () => pairs.some(pair => pair.target.text !== pair.target.saved);
+const changedFiles = () => [...new Set(pairs.map(pair => pair.target))].filter(file => file.text !== file.saved);
+const dirty = () => changedFiles().length > 0;
+const suggested = pair => pair.result.issues.filter(issue => issue.suggestion !== undefined).length;
 // Broken texts matter more than the ones nobody translated yet.
 const isBroken = issue => issue.severity === 'error' && issue.code !== 'missing';
 const rank = issue => isBroken(issue) ? 0 : issue.code === 'missing' ? 1 : 2;
 const wait = () => new Promise(resolve => setTimeout(resolve));
 const name = issue => issue.path.length === 1 ? String(issue.path[0]) || '""' : issue.path.map(k => String(k).replaceAll('\\','\\\\').replaceAll('.', '\\.')).join('.') || '""';
-const plain = node => !node?.items ? node?.value : node.type === 'array' ? [...node.items.values()].map(plain)
+const plain = node => !node?.items || node.type === 'composed' ? node?.value : node.type === 'array' ? [...node.items.values()].map(plain)
   : Object.fromEntries([...node.items].map(([key, child]) => [key, plain(child)]));
-const from = (side, issue) => plain((side === 'source' && issue.sourcePath || issue.path).reduce((node, key) => node?.items?.get(key), data[side]));
+const nodeIn = (node, path) => path.reduce((parent, key) => parent?.items?.get(key), node);
+function from(side, issue) {
+  if (side === 'source' && issue.sourcePath) {
+    const message = nodeIn(data.source, issue.sourcePath);
+    // Show a plural form as the source writes it. Without such a form, show the finished sentence.
+    const form = message?.type === 'composed' && (nodeIn(data.source, issue.path) ?? nodeIn(data.source, [...issue.path.slice(0, -1), 'other']));
+    return plain(form || message);
+  }
+  return plain(nodeIn(data[side], issue.path));
+}
 // One message can have both a variable and a tag problem.
 const id = issue => issue && issue.code + issue.pointer;
 const display = value => typeof value === 'string' ? value : JSON.stringify(value);
@@ -73,6 +85,7 @@ function open(title, content) {
   $('modal').showModal();
 }
 
+const encodeFile = ({ text, encoding }) => { const data = encode(text, encoding); return typeof data === 'string' ? new TextEncoder().encode(data) : data; };
 function download(name, content) {
   const url = URL.createObjectURL(new Blob([content], { type: 'application/octet-stream' }));
   const link = document.createElement('a');
@@ -389,7 +402,7 @@ function fileBox(side) {
     '<div class="file-info"><div class="label">' + t(side) + '</div><strong dir="auto">' + esc(file.name) + '</strong></div>' +
     '<button class="square" id="' + side + 'Paste"></button>' +
     '<button class="border" id="' + side + 'Pick">' + icon('up') + t('change') + '</button>' +
-    '<input type="file" accept=".json,.arb,.js,.mjs,.cjs,.ts,.mts,.cts,.php,.yml,.yaml,.xml,.strings,.xcstrings" multiple hidden id="' + side + 'File">');
+    '<input type="file" accept=".json,.arb,.js,.mjs,.cjs,.ts,.mts,.cts,.php,.yml,.yaml,.xml,.strings,.stringsdict,.xcstrings" multiple hidden id="' + side + 'File">');
   button(side + 'Paste', 'edit', t('paste') + ' · ' + t(side));
   $(side + 'Paste').onclick = () => rawEditor(side);
   $(side + 'Pick').onclick = () => $(side + 'File').click();
@@ -451,6 +464,8 @@ function render() {
   reset.title=t('reset');
   for (const side of ['source','target']) fileBox(side);
   if (!files.result) pairs.forEach(analyse);
+  const waiting = changedFiles().length, suggestions = pairs.reduce((sum, pair) => sum + suggested(pair), 0);
+  if (waiting > 1) html('download', icon('down') + t('downloadAll') + ' (' + waiting + ')');
   renderLanguages();
   result = files.result;
   if (!files.error) {
@@ -464,12 +479,13 @@ function render() {
     '<span class="stat err">' + errors + ' ' + t('broken') + '</span>' +
     '<span class="stat miss">' + absent + ' ' + t('missingShort') + '</span>' +
     '<span class="stat warn">' + warns + ' ' + (warns === 1 && lang ? 'warning' : t('warnings')) + '</span>' +
-    '<div class="spacer"></div><button id="undo" class="quiet" ' + (files.target.undone.length ? '' : 'disabled') + '>' + icon('undo') + t('undo') + '</button>' +
+    '<div class="spacer"></div>' + (suggestions > 1 ? '<button id="applyAll" class="border">' + icon('bolt') + t('applyAll') + ' (' + suggestions + ')</button>' : '') + '<button id="undo" class="quiet" ' + (undoable() ? '' : 'disabled') + '>' + icon('undo') + t('undo') + '</button>' +
     '<label class="format"><span>' + t('format') + '</span><select id="syntax" aria-label="' + t('format') + '">' +
     syntaxes.map(s => '<option value="' + s + '">' + ({ icu: 'ICU', laravel: 'Laravel' }[s] ?? t(s)) + '</option>').join('') + '</select></label>');
   $('syntax').value = syntax;
   $('syntax').onchange = e => { syntax = e.target.value; resetFilters(); analyseAll(pairs).then(done => done && render()); };
-  $('undo').onclick = () => { const previous = files.target.undone.pop(); files.target.text = previous.text; active = previous.active; analyseShared(); render(); toast(t('back')); };
+  if (suggestions > 1) $('applyAll').onclick = applyAll;
+  $('undo').onclick = undo;
   const filter = $('filter').value;
   const available = new Set(result.issues.map(i => i.code));
   html('filter', ['all', ...rules.filter(r => available.has(r))].map(code =>
@@ -524,9 +540,44 @@ function highlight(text, marked, side) {
   return output + esc(text.slice(start));
 }
 
-function remember() {
-  files.target.undone.push({ text: files.target.text, active });
-  if (files.target.undone.length > 12) files.target.undone.shift();
+function remember(file = files.target, together) {
+  file.undone.push({ text: file.text, active, together });
+  if (file.undone.length > 12) file.undone.shift();
+}
+
+// The last change of this file, or an "apply all" that did not touch it.
+function undoable() {
+  const file = files.target.undone.length ? files.target : pairs.find(pair => pair.target.undone.at(-1)?.together)?.target;
+  return file && { file, step: file.undone.at(-1) };
+}
+
+// Undo what "apply all" did in every file that has not changed since.
+function undo() {
+  const { file: first, step: { together } } = undoable(), reverted = new Set([first]);
+  if (together) for (const { target } of pairs) if (target.undone.at(-1)?.together === together) reverted.add(target);
+  if (reverted.has(files.target)) active = files.target.undone.at(-1).active;
+  for (const file of reverted) file.text = file.undone.pop().text;
+  pairs.filter(pair => reverted.has(pair.target)).forEach(analyse);
+  render();
+  toast(t('back'));
+}
+
+function applyAll() {
+  const together = {}, changed = new Set();
+  let count = 0;
+  for (const pair of pairs) {
+    if (pair.error || !suggested(pair)) continue;
+    const { source, target } = pair, fixed = fixAll(source.text, target.text, optionsFor(pair));
+    if (!fixed.count) continue;
+    // Several languages can share one file.
+    if (!changed.has(target)) remember(target, together);
+    changed.add(target);
+    target.text = fixed.text;
+    count += fixed.count;
+  }
+  pairs.filter(pair => changed.has(pair.target)).forEach(analyse);
+  render();
+  toast(count ? t('appliedAll') + ' ' + count : t('manual'));
 }
 
 function commit(issue, value) {
@@ -568,7 +619,7 @@ function detail() {
   }
   const suggestion = issue.suggestion !== undefined;
   const side = issue.side ?? 'target';
-  const removable = isJson(files.target.name);
+  const removable = !isStringCatalog(files.target.name);
   const editable = !['extra', 'duplicate'].includes(issue.code) && issue.sourceType === 'string' && issue.code !== 'type' && side === 'target';
   let message = '';
   if (['placeholder', 'tag'].includes(issue.code) && !suggestion) {
@@ -646,8 +697,16 @@ $('report').onclick = () => download('dizelint-report.json', JSON.stringify(pair
   issues: target.absent && target.text === target.saved ? [absentFile] : result.issues
 })), null, 2));
 $('download').onclick = () => {
+  const changed = changedFiles();
+  if (changed.length > 1) {
+    // Keep the folders, so the files can be copied over the project.
+    const inside = path => path.split(/[\\/]/).filter(part => part && part !== '.' && part !== '..').join('/');
+    download('dizelint-changes.zip', new Blob(zip(changed.map(file => [inside(file.name), new Uint8Array(encodeFile(file))]))));
+    for (const file of changed) file.saved = file.text;
+    return render();
+  }
   const file = files.target.name.split('/').at(-1);
-  download(file.slice(0, -extension(file).length) + '.checked' + extension(file), encode(files.target.text, files.target.encoding));
+  download(file.slice(0, -extension(file).length) + '.checked' + extension(file), encodeFile(files.target));
   files.target.saved = files.target.text;
   renderLanguages();
 };

@@ -80,7 +80,7 @@ function inWorkspace(root, path) {
 }
 
 export function readCatalog(root, path) {
-  if (isAbsolute(path) || !/\.(?:json|arb|php|(?:xc)?strings|xml|ya?ml|[cm]?[jt]s)$/i.test(path)) throw new Error('Expected a relative .json, .arb, .js, .ts, .php, .strings, .xcstrings, .xml or .yml path');
+  if (isAbsolute(path) || !/\.(?:json|arb|php|xcstrings|strings(?:dict)?|xml|ya?ml|[cm]?[jt]s)$/i.test(path)) throw new Error('Expected a relative .json, .arb, .js, .ts, .php, .strings, .stringsdict, .xcstrings, .xml or .yml path');
   const file = inWorkspace(root, path);
   if (!statSync(file).isFile()) throw new Error('Catalog must be a file inside the workspace');
   return decode(readFileSync(file), formatOf(file)).text.replace(/^\uFEFF/, '');

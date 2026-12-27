@@ -4,6 +4,7 @@ import { parseArgs } from 'node:util';
 import { check, CatalogError, countMessages, emptyCatalog, formatOf, localeOf, repeats, rules, syntaxes } from '../lib/check.js';
 import { absentFile, discover } from '../lib/discover.js';
 import { fixAll } from '../lib/fix.js';
+import { removeExtra } from '../lib/write.js';
 import { summarize, toMarkdown, toTable } from '../lib/summary.js';
 import { ignoring, parseConfig } from '../lib/config.js';
 import { baseline, identity } from '../lib/baseline.js';
@@ -24,6 +25,7 @@ const help = [
   '  --baseline REPORT.json       Ignore findings in a previous JSON report',
   '  --format text|json|github|table|markdown  Findings, or a table of languages (default text)',
   '  --fix                        Correct renamed variables in translations',
+  '  --prune                      Remove keys that the source does not have',
   '  --strict                     Fail on warnings too',
   '  -h, --help                   Show help',
   'Exit 0 = clean or warnings only, 1 = findings, 2 = input/usage error.'
@@ -87,7 +89,7 @@ function run() {
     options: {
       syntax: { type: 'string' }, format: { type: 'string', default: 'text' },
       strict: { type: 'boolean' }, only: { type: 'string' }, baseline: { type: 'string' }, locale: { type: 'string' },
-      'source-language': { type: 'string' }, ignore: { type: 'string', multiple: true }, config: { type: 'string' }, fix: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
+      'source-language': { type: 'string' }, ignore: { type: 'string', multiple: true }, config: { type: 'string' }, prune: { type: 'boolean' }, fix: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
     }
   });
   if (values.help) { console.log(help); return 0; }
@@ -132,16 +134,25 @@ function run() {
       const text = absent ? emptyCatalog[options.format] : read(target);
       // --fix may have changed another language of the same file.
       if (source === target) base = text;
-      let result = check(base, text, options);
+      let result = check(base, text, options), current = text;
       if (values.fix && !absent) {
         const { text: corrected, count } = fixAll(base, text, options, wanted);
         if (count) {
           if (source === target) base = corrected;
+          current = corrected;
           result = check(base, corrected, options);
           writeFileSync(target, encode(corrected, encodings.get(target)));
           fixed += count;
           console.error('DizeLint — corrected ' + count + ' in ' + clean(target));
         }
+      }
+      if (values.prune && !absent) {
+        const { text: corrected, count, left } = removeExtra(base, current, options, wanted);
+        if (count) {
+          result = check(base, corrected, options);
+          writeFileSync(target, encode(corrected, encodings.get(target)));
+        }
+        if (count + left) console.error('DizeLint — removed ' + count + ' unknown keys from ' + clean(target) + (left ? ', ' + left + ' need a change by hand' : ''));
       }
       entries.push({ label: locale ?? localeOf(target) ?? target, result });
       // A key repeated in the source is one finding, not one per language.

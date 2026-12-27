@@ -2,7 +2,7 @@
 
 [**Try DizeLint in your browser**](https://orxanmammadov.github.io/dizelint/) · [Download for offline use](https://github.com/orxanmammadov/dizelint/raw/refs/heads/main/index.html) · [Türkçe](README.tr.md) · [Contributing](CONTRIBUTING.md)
 
-Find broken variables and missing keys in translated JSON, JavaScript, TypeScript, Flutter ARB, Android XML, Apple .strings and .xcstrings, PHP and YAML files before a release. Review suggested edits in your browser, or check a set of catalogs in CI. Both use the same JavaScript engine.
+Find broken variables and missing keys in translated JSON, JavaScript, TypeScript, Flutter ARB, Android XML, Apple .strings, .stringsdict and .xcstrings, PHP and YAML files before a release. Review suggested edits in your browser, or check a set of catalogs in CI. Both use the same JavaScript engine.
 
 For example, translating `{{city}}` as `{{şehir}}` breaks the connection to the application. Moving a percent sign from `{percent}%` to `%{percent}` is fine. DizeLint flags the first change and accepts the second.
 
@@ -26,7 +26,7 @@ Download [index.html](index.html), save it locally and open it in a recent brows
 
 Choose **Open folder**, or drop a folder or several files on the page. DizeLint pairs them by name, as described in [Check a whole folder](#check-a-whole-folder), and shows a card for each language. The percentage is the share of source messages that have a translation without errors that differs from the source, apart from names and short labels. It does not judge the wording.
 
-Select a card to review that language. A dot marks changes that you have not downloaded. Files that a language lacks are listed as new, so you can write and download them. Undo works separately for each file. **Report** covers all languages and can serve as a CLI baseline when the paths match. Every supported file type opens on the page. Edits keep the layout, quotes and comments of the file. A value that is code, or shared by several keys, has to be changed by hand, and in all types except JSON and ARB so does removing a key.
+Select a card to review that language. A dot marks changes that you have not downloaded. Files that a language lacks are listed as new, so you can write and download them. Undo works separately for each file. **Report** covers all languages and can serve as a CLI baseline when the paths match. Every supported file type opens on the page. Edits keep the layout, quotes and comments of the file. A value that is code, or shared by several keys, has to be changed by hand, and so does a key that shares its line or value in a way that would change another one. **Apply all suggestions** corrects the variables of every language at once, and Undo takes that back. When several files changed, they are downloaded as one ZIP file with their folders.
 
 ### Compare two files
 
@@ -50,7 +50,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: orxanmammadov/dizelint@v0.16.0
+      - uses: orxanmammadov/dizelint@v0.17.0
         with:
           source: locales/en.json
           targets: |
@@ -96,7 +96,7 @@ The first comparison passes. The second finds two variable problems and returns 
 
 ```text
 dizelint [--syntax auto|simple|icu|laravel] [--only RULES] [--strict] [--locale TAG]
-         [--format text|json|github|table|markdown] [--fix] [--baseline REPORT.json]
+         [--format text|json|github|table|markdown] [--fix] [--prune] [--baseline REPORT.json]
          [--config FILE] SOURCE TARGET [MORE ...]
 
 dizelint [options] [--source-language TAG] [--ignore PATTERN] FOLDER [MORE_FOLDERS ...]
@@ -130,6 +130,10 @@ Use `--only placeholder,icu` for incomplete locales. An unreadable catalog does 
 ### Correct renamed variables
 
 `dizelint locales --fix` replaces a variable when a message lacks exactly one and has exactly one unknown, for example `{şehir}` instead of `{city}`. Several variables are replaced when they differ only in case, `-` or `_`, such as `{filtertype}` instead of `{filterType}`. Only the variable changes. Quotes, comments and layout stay as they are. Findings hidden by `--only` or a baseline stay untouched. Everything else needs a translator and is still reported. It works for every file type. In Laravel files a suffix cannot be told apart from an unknown name, so `:adın` becomes `:name` and the suffix has to be added again. Commit your work first and review the difference.
+
+### Remove unknown keys
+
+`dizelint locales --prune` removes the keys that the source does not have, in every file type. Everything else in the file stays as it is. A key that cannot be removed safely is left and counted. Code that builds its keys, or reads a key from another file, may still need them, so commit first and review the difference. `--ignore`, `--only` and a baseline limit it like `--fix`.
 
 ### Compare languages
 
@@ -179,19 +183,21 @@ In `.arb` and all other ICU messages, a language may use only the plural branche
 - Variables such as `%1$s` and `%,d` may move and repeat. A plural form for a single number may leave the number out.
 - Android shows the `values` text when a translation is missing. Use `--only placeholder,type,blank,plural,tag` to look for broken translations first.
 
-### Apple .strings and .xcstrings files
+### Apple .strings, .stringsdict and .xcstrings files
 
 `en.lproj/Localizable.strings` is compared with `tr.lproj/Localizable.strings` and every other language folder. `Base.lproj` counts as the source if there is no `en.lproj` file.
 
 - `%@`, `%lld`, `%.1f` and `%2$@` are variables. Swapping an unnumbered `%@` and `%d` is an error, because the app can crash. DizeLint suggests the numbered form, such as `%2$@ … %1$d`.
 - UTF-8 and UTF-16 files work, and a corrected file keeps its encoding. Comments stay where they are.
-- `.stringsdict` plurals and property lists saved as `.strings` are not read.
+- Property lists saved as `.strings` are not read.
+
+In `.stringsdict` files each sentence is put together from its plural forms before it is compared, so a language may split it in its own way. Missing `few` or `many` forms are warnings. Texts for a screen width are not compared, and a new text has to be added by hand.
 
 String catalogs (`.xcstrings`) hold every language in one file. Pass the file or its folder, as in `dizelint Localizable.xcstrings`.
 
 - The source language is the one in the file. A text without an entry for that language is its own key, as in Xcode. If the key is only a name, such as `BUTTON_SAVE`, its variables cannot be compared.
 - Texts marked as `new` count as missing. Texts with `shouldTranslate: false`, and unused ones that a language lacks, are left out.
-- Plural and device forms are checked. Texts with `substitutions` are not compared.
+- Plural and device forms are checked. Texts with `substitutions` are compared as whole sentences.
 - A correction rewrites only the entry of that text, in the layout of Xcode, and marks it as `translated`.
 
 ### YAML files
@@ -240,7 +246,7 @@ const result = check('{"greeting":"Hi {name}"}', '{"greeting":"Selam {ad}"}');
 console.log(result.issues[0].suggestion); // Selam {name}
 ```
 
-Pass `{ format: 'arb' }`, `{ format: 'js' }`, `{ format: 'php' }`, `{ format: 'strings' }`, `{ format: 'xcstrings' }` (the same text twice, with a `locale`), `{ format: 'xml' }` or `{ format: 'yaml' }` as the third argument for other files. Inputs are UTF-8 JSON or ARB objects, PHP arrays, Apple strings, Android resources or YAML mappings, nested up to 100 levels. Each issue includes a typed path, a JSON Pointer and one-based line numbers. The checked count tracks source leaves, counting a type mismatch once and skipping that subtree. Extra subtrees yield one warning each.
+Pass `{ format: 'arb' }`, `{ format: 'js' }`, `{ format: 'php' }`, `{ format: 'strings' }`, `{ format: 'stringsdict' }`, `{ format: 'xcstrings' }` (the same text twice, with a `locale`), `{ format: 'xml' }` or `{ format: 'yaml' }` as the third argument for other files. Inputs are UTF-8 JSON or ARB objects, PHP arrays, Apple strings, Android resources or YAML mappings, nested up to 100 levels. Each issue includes a typed path, a JSON Pointer and one-based line numbers. The checked count tracks source leaves, counting a type mismatch once and skipping that subtree. Extra subtrees yield one warning each.
 
 ## Scope and trade-offs
 

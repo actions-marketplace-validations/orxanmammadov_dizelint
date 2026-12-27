@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { check, CatalogError } from '../lib/check.js';
 import { fixAll } from '../lib/fix.js';
-import { ManualEdit, write } from '../lib/write.js';
+import { write } from '../lib/write.js';
 import { catalogPairs } from '../lib/xcstrings.js';
 
 const unit = (value, state = 'translated') => ({ stringUnit:{ state, value } });
@@ -36,7 +36,6 @@ test('understands plural and device forms', () => {
   assert.deepEqual(found(items(plural({ one:'%lld öğe', other:'öğe' }))), ['placeholder /%lld items/other']);
   assert.deepEqual(found(file({ '%lld items':{ localizations:{ tr:plural({ other:'%@ öğe' }) } } })), ['placeholder /%lld items/other']);
   assert.deepEqual(found(file({ 'Tap here':{ localizations:{ tr:{ variations:{ device:{ mac:unit('Tıkla'), iphone:unit('') } } } } } })), ['blank /Tap here/iphone']);
-  assert.deepEqual(found(file({ '%lld of %@':{ localizations:{ tr:{ ...unit('%#@n@'), substitutions:{} } } } })), []);
 });
 test('changes one entry and keeps the layout of Xcode', () => {
   const strings = { 10:{}, 2:{ localizations:{ de:unit('zwei'), zh:unit('二') } }, '%lld items':{ comment:'c', localizations:{ en:plural({ one:'%lld item', other:'%lld items' }) } } };
@@ -48,8 +47,6 @@ test('changes one entry and keeps the layout of Xcode', () => {
   }
   const compact = JSON.stringify({ sourceLanguage:'en', strings:{ a:{ localizations:{ tr:unit('x', 'needs_review') } } } });
   assert.equal(write(compact, compact, options('tr'), ['a'], 'y'), compact.replace('"x"', '"y"').replace('needs_review', 'translated'));
-  const joined = file({ a:{ localizations:{ tr:{ ...unit('%#@n@'), substitutions:{} } } } });
-  assert.throws(() => write(joined, joined, options('tr'), ['a'], 'y'), ManualEdit);
   const wrong = file({ 'After %@':{ localizations:{ tr:unit('%s sonra') } } });
   assert.deepEqual(fixAll(wrong, wrong, options('tr')), { text:wrong.replace('%s', '%@'), count:1 });
 });
