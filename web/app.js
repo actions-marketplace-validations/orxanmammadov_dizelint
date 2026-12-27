@@ -496,7 +496,7 @@ function highlight(text, marked, side) {
   if (text === undefined || !text.trim()) return '<em>' + t(text === undefined ? 'absent' : 'empty') + '</em>';
   let output = '', start = 0;
   const rest = [...(marked ?? [])];
-  for (const { raw, offset } of simpleTokens(text)) {
+  for (const { raw, offset } of simpleTokens(text, { objects: formatOf(files[side].name) === 'strings' })) {
     const index = rest.indexOf(raw);
     const cls = index < 0 ? '' : side;
     if (index >= 0) rest.splice(index, 1);
