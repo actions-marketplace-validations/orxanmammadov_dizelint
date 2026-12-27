@@ -29,7 +29,7 @@ Existing problems are recorded once, so only new ones fail the check.
 
 ## GitHub Action
 
-`init` creates this workflow. To write it yourself, name the folder of the translations:
+`init` writes a workflow for you. To write your own, name the folder of the translations:
 
 ```yaml
 name: Translations
@@ -62,7 +62,7 @@ Findings appear as annotations on the pull request and in the summary of the run
 
 ## Commands
 
-| Command | |
+| Command | What it does |
 | --- | --- |
 | `dizelint` | Check the project and show what is broken |
 | `dizelint init` | Set up the check for pull requests |
