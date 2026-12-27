@@ -187,10 +187,14 @@ Not changed. Look at these, as they may ask for the old key:
 - The key changes in every language, together with its plural forms such as `cart.items_one`. A group such as `cart` works too.
 - Quotes, comments and the order of the texts stay as they are. A key that moves to another group goes there with its text.
 - In the code, it changes the whole key in quotes, and names such as `R.string.title`, `@string/title`, `l10n.title` and `Resources.Title`. A plain word such as `"title"` only changes in a call such as `t("title")`.
-- Keys that the code builds, as in ``t(`cart.${name}`)``, are listed for you. So are data files.
+- Keys that the code builds, as in ``t(`cart.${name}`)``, are listed for you. If the group `cart` itself gets another name, they change too. Data files are only listed.
+- Tests often name a key inside a longer text, as in `"Set to cart.title"` or `/cart\.title/`. These places are listed too.
 - If a language file cannot be changed, nothing is written.
-- Use `cart:title` or `cart.title` when `title` is in the file `cart`. A text cannot move to another file.
-- `.po`, `.xliff`, `.xcstrings` and `.stringsdict` files are left out. Findings in a baseline keep the old key, so run `dizelint accept` afterwards if the text has one.
+- Use `cart:title` or `cart.title` when `title` is in the file `cart`.
+- `dizelint rename cart.title shop.heading` moves the text to the file `shop` beside it, in every language. This works with JSON, YAML, JavaScript, TypeScript and PHP files. The file `shop` has to be there in the original language.
+- In an `.xcstrings` file, a key that is the English text itself cannot change, as people would read the new one.
+- `.po` and `.xliff` files are left out, because their keys are the original texts.
+- Findings in a baseline keep the old key, so run `dizelint accept` afterwards if the text has one.
 
 Commit your work first, so that `git diff` shows only the new name.
 
