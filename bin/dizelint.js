@@ -16,6 +16,7 @@ import { describeUse } from '../lib/given.js';
 import { keeping, readSources } from '../lib/usage.js';
 import { question, readAnswer } from '../lib/meaning.js';
 import { spawnSync } from 'node:child_process';
+import { lastUses } from '../lib/evidence.js';
 import { countTranslations, findUnused, mostUnused, removeFromSource, removeFromTarget } from '../lib/unused.js';
 import { codeFolders, findFolders, overview, setupReport, toBaseline, usesGitHub, workflow, WORKFLOW } from '../lib/start.js';
 import { excerpts, findOutdated, groupOutdated } from '../lib/history.js';
@@ -38,6 +39,7 @@ const help = [
   '  --format text|json|github|table|markdown  Findings, or a table of languages (default text)',
   '  --fix                        Correct renamed variables in translations',
   '  --prune                      Remove keys that neither the source nor the code has',
+  '  --sure                       With "unused", only texts that the code used once, as the Git history shows',
   '  --code FOLDER|FILE           Report keys that this code uses and the source lacks, repeatable',
   '                               (--prune reads the current folder without it, "none" reads nothing)',
   '  --keep PATTERN               Never remove these keys, as in "errors.*", repeatable',
@@ -122,7 +124,7 @@ function judge(command, issues) {
 }
 
 // List the texts that nothing uses, or take them out of every language.
-function unused(pairs, values, config, read, encodings, own) {
+async function unused(pairs, values, config, read, encodings, own) {
   if (!['text', 'json'].includes(values.format)) throw new Error('"unused" knows the formats text and json');
   if (values.code?.includes('none')) throw new Error('"unused" needs the code');
   const paths = [...new Set(pairs.map(pair => pair.source))], sources = paths.map(path => [path, read(path)]);
@@ -131,48 +133,66 @@ function unused(pairs, values, config, read, encodings, own) {
   if (uses.large.length) console.error('DizeLint — not read, over 1 MB: ' + clean(uses.large.slice(0, 5).join(', ')) + (uses.large.length > 5 ? ', …' : ''));
   if (!uses.size) throw new Error('No code found here. Run it in the main folder of the project');
   const optionsOf = pair => ({ format: formatOf(pair.source), syntax: values.syntax, locale: pair.locale ?? localeOf(pair.target), sourceLocale: values['source-language'] ?? localeOf(pair.source) });
-  const found = readSources(paths, read).map(([path, node]) => findUnused(path, node, uses)), n = value => value.toLocaleString('en');
-  const total = found.reduce((sum, one) => sum + one.total, 0), count = found.reduce((sum, one) => sum + one.texts.length, 0);
-  if (mostUnused(found)) throw new Error('The code here uses only ' + n(total - count) + ' of ' + n(total) + ' texts, so the rest of it is probably in another folder or project. Name it with --code, once for each folder');
+  const trees = readSources(paths, read), n = value => value.toLocaleString('en');
+  let found = trees.map(([path, node]) => findUnused(path, node, uses));
+  const total = found.reduce((sum, one) => sum + one.total, 0), all = found.reduce((sum, one) => sum + one.texts.length, 0);
+  if (mostUnused(found)) throw new Error('The code here uses only ' + n(total - all) + ' of ' + n(total) + ' texts, so the rest of it is probably in another folder or project. Name it with --code, once for each folder');
+  // Did the code use them once? Then they were left behind.
+  const entries = values.remove && !values.sure ? [] : found.flatMap(({ source, texts }) => texts.map(({ path }) => [path, source]));
+  if (entries.length > 0) console.error('DizeLint — looking for them in the Git history');
+  const past = await lastUses(entries, { catalogs: pairs.flatMap(pair => [pair.source, pair.target]) });
+  const last = new Map([...past.found].map(([[path, source], use]) => [JSON.stringify([source, path]), use])), lastOf = (path, source) => last.get(JSON.stringify([source, path]));
+  if (values.sure) {
+    if (!past.complete && !last.size && entries.length) throw new Error('--sure needs the Git history, and it could not be read');
+    found = trees.map(([path, node]) => findUnused(path, node, uses, (path, source) => lastOf(path, source)));
+  }
+  if (!past.complete) console.error('DizeLint — the Git history is not complete here, so it cannot tell for every text whether the code used it once');
+  const count = found.reduce((sum, one) => sum + one.texts.length, 0);
   let translations = 0;
   const languages = new Set();
   for (const pair of pairs) {
     const { whole } = found.find(one => one.source === pair.source) ?? {};
-    if (!whole?.length || pair.source === pair.target || !isFile(pair.target)) continue;
+    if (!whole?.length || !isFile(pair.target)) continue;
     try {
       const own = countTranslations(readPair(read(pair.source), read(pair.target), optionsOf(pair))[1], whole);
       translations += own;
       if (own) languages.add(pair.locale ?? localeOf(pair.target) ?? pair.target);
     } catch (error) { if (!(error instanceof CatalogError)) throw error; }
   }
-  if (values.format === 'json') console.log(JSON.stringify(found.map(({ source, total, texts }) => ({ source, checked: total, unused: texts.map(({ path, line, value }) => ({ path, pointer: pointer(path), line, text: value })) })), null, 2));
+  if (values.format === 'json') console.log(JSON.stringify(found.map(({ source, total, texts }) => ({ source, checked: total, unused: texts.map(({ path, line, value }) => ({ path, pointer: pointer(path), line, text: value, lastUse: lastOf(path, source) ?? null })) })), null, 2));
   else if (!values.remove) {
-    for (const { source, texts } of found) for (const { path, line, value } of texts) console.log('  ' + clean(source + ':' + line + '  ' + path.join('.')) + (value && value !== path.at(-1) ? '  ' + JSON.stringify(value.length > 60 ? value.slice(0, 59) + '…' : value) : ''));
+    const show = (source, { path, line, value }, use) => console.log('  ' + clean(source + ':' + line + '  ' + path.join('.')) + (value && value !== path.at(-1) ? '  ' + JSON.stringify(value.length > 60 ? value.slice(0, 59) + '…' : value) : '') + (use ? '\n      until ' + use.date + ', ' + use.commit + ' ' + clean(use.file) : ''));
+    const list = found.flatMap(({ source, texts }) => texts.map(text => [source, text, lastOf(text.path, source)])), left = list.filter(([,, use]) => use), never = list.filter(([,, use]) => !use);
+    if (left.length) console.log('The code used these once and stopped:');
+    for (const entry of left) show(...entry);
+    if (never.length) console.log((left.length ? '\n' : '') + 'No use found in the code or its history, so something else may ask for these:');
+    for (const entry of never) show(...entry);
     console.log((count ? '\n' : '') + 'DizeLint · ' + n(count) + ' of ' + n(total) + ' texts are not used by the code' + (translations ? ', with ' + n(translations) + ' translations in ' + languages.size + ' languages' : ''));
-    if (count) console.log('\nLook through the list first. A text can also be requested by a server or a database.\n  --keep "errors.*"  protects texts that are used elsewhere\n  --remove           takes the listed texts out of every language');
+    if (count) console.log('\nLook through the list first. A text can also be requested by a server or a database.\n  --keep "errors.*"  protects texts that are used elsewhere\n  --remove           takes the listed texts out of every language' + (left.length && never.length ? '\n  --remove --sure    takes out only the ' + n(left.length) + ' that the code used once' : ''));
   }
   if (!values.remove) return values.strict && count ? 1 : 0;
-  let files = 0, left = 0;
+  let files = 0;
+  const byHand = [];
   const save = (path, before, after) => { if (after !== before) { writeFileSync(path, encode(after, encodings.get(path))); files++; } };
   for (const { source, whole } of found) {
     if (!whole.length) continue;
     const before = read(source), targets = pairs.filter(pair => pair.source === source);
-    // One file with all languages is kept up to date by Xcode.
-    if (targets.some(pair => pair.target === source)) { left += whole.length; continue; }
     const locale = localeOf(source), result = removeFromSource(before, { format: formatOf(source), syntax: values.syntax, locale, sourceLocale: locale }, whole);
-    left += result.left.length;
+    if (result.left.length) byHand.push(source + ' ' + result.left.map(path => path.join('.')).join(', '));
     for (const pair of targets) {
-      if (!isFile(pair.target)) continue;
+      // One file with all languages is done already.
+      if (pair.target === source || !isFile(pair.target)) continue;
       const text = read(pair.target);
       try {
         const own = removeFromTarget(result.text, text, optionsOf(pair), result.removed);
-        left += own.left;
+        if (own.left) byHand.push(pair.target + ' ' + own.left + (own.left === 1 ? ' text' : ' texts'));
         save(pair.target, text, own.text);
       } catch (error) { if (!(error instanceof CatalogError)) throw error; console.error('DizeLint — ' + clean(pair.target) + ' stays as it is, ' + clean(error.message)); }
     }
     save(source, before, result.text);
   }
-  console.error('DizeLint — removed ' + n(count) + ' texts from ' + files + ' files' + (left ? ', ' + left + ' need a hand' : '') + '. Review the difference before you commit');
+  console.error('DizeLint — removed ' + n(count) + ' texts from ' + files + ' files' + '. Review the difference before you commit');
+  for (const place of byHand) console.error('DizeLint — remove by hand in ' + clean(place));
   return 0;
 }
 
@@ -182,7 +202,7 @@ function run() {
     options: {
       syntax: { type: 'string' }, format: { type: 'string', default: 'text' },
       strict: { type: 'boolean' }, only: { type: 'string' }, baseline: { type: 'string' }, locale: { type: 'string' },
-      'source-language': { type: 'string' }, ignore: { type: 'string', multiple: true }, config: { type: 'string' }, prune: { type: 'boolean' }, outdated: { type: 'boolean' }, since: { type: 'string' }, judge: { type: 'string' }, code: { type: 'string', multiple: true }, keep: { type: 'string', multiple: true }, fix: { type: 'boolean' }, remove: { type: 'boolean' }, version: { type: 'boolean', short: 'v' }, help: { type: 'boolean', short: 'h' }
+      'source-language': { type: 'string' }, ignore: { type: 'string', multiple: true }, config: { type: 'string' }, prune: { type: 'boolean' }, outdated: { type: 'boolean' }, since: { type: 'string' }, judge: { type: 'string' }, code: { type: 'string', multiple: true }, keep: { type: 'string', multiple: true }, fix: { type: 'boolean' }, remove: { type: 'boolean' }, sure: { type: 'boolean' }, version: { type: 'boolean', short: 'v' }, help: { type: 'boolean', short: 'h' }
     }
   });
   if (values.help) { console.log(help); return 0; }
@@ -204,6 +224,7 @@ function run() {
   if (command === 'init' && configFile !== undefined) throw new Error(configFile + ' is already here, nothing was changed. To accept the current findings, use "accept"');
   if (command === 'accept' && configFile === undefined) throw new Error('"accept" needs the settings that "init" writes');
   if (command && (values.fix || values.prune)) throw new Error('Use --fix and --prune without "' + command + '"');
+  if (values.sure && command !== 'unused') throw new Error('--sure belongs to "unused"');
   if (values.remove && command !== 'unused') throw new Error('--remove belongs to "unused". Use --prune for keys that the source does not have');
   const github = command === 'init' && usesGitHub();
   const choose = command === 'init' && values.only === undefined;
@@ -397,7 +418,7 @@ function run() {
   }
 }
 
-try { process.exitCode = run(); }
+try { process.exitCode = await run(); }
 catch (error) {
   console.error('DizeLint — ' + (error.message === help ? help : clean(error.message)));
   process.exitCode = 2;

@@ -6,14 +6,14 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { edit } from '../lib/edit.js';
-import { findUses } from '../lib/usage.js';
+import { findUses, swiftTexts, withoutValues } from '../lib/usage.js';
 
 const cli = fileURLToPath(new URL('../bin/dizelint.js', import.meta.url));
 function project(t, files) {
   const root = mkdtempSync(join(tmpdir(), 'dizelint-unused-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const [path, text] of Object.entries(files)) { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), text); }
-  return { read: path => readFileSync(join(root, path), 'utf8'), run: (...args) => spawnSync(process.execPath, [cli, ...args], { cwd: root, encoding: 'utf8', env: { ...process.env, npm_command: '' } }) };
+  return { root, write: (path, text) => writeFileSync(join(root, path), text), read: path => readFileSync(join(root, path), 'utf8'), run: (...args) => spawnSync(process.execPath, [cli, ...args], { cwd: root, encoding: 'utf8', env: { ...process.env, npm_command: '' } }) };
 }
 const en = '{\n  "title": "Shop",\n  "old": {\n    "a": "First",\n    "b": "Second"\n  },\n  "cart": {\n    "gone": "Gone",\n    "total": "Total"\n  },\n  "day_one": "{{count}} day",\n  "day_other": "{{count}} days"\n}\n';
 const ru = '{\n  "title": "Магазин",\n  "old": {\n    "a": "Первый"\n  },\n  "cart": {\n    "gone": "Нет",\n    "total": "Итого",\n    "own": "Своё"\n  },\n  "day_one": "{{count}} день",\n  "day_few": "{{count}} дня",\n  "day_many": "{{count}} дней",\n  "day_other": "{{count}} дня"\n}\n';
@@ -79,4 +79,46 @@ test('removing a key keeps the lines around it', () => {
   assert.equal(edit(text, ['d']), '{\n  "a": 1,\n  "b": {\n    "c": 2\n  }\n}');
   assert.equal(edit(text, ['b', 'c']), '{\n  "a": 1,\n  "b": {},\n  "d": 3\n}');
   assert.equal(edit('{"a":1,"b":2}', ['a']), '{"b":2}');
+});
+test('the Git history tells what the code used once', t => {
+  const p = project(t, { 'l/en.json': en, 'l/ru.json': ru, 'src/a.js': "t('title'); t('cart.total'); t('cart.gone')", 'src/old/de.js': "export default { 'old.a': 'x' }" });
+  const git = (...args) => { const { status, stderr } = spawnSync('git', ['-c', 'user.name=a', '-c', 'user.email=a@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd: p.root, encoding: 'utf8' }); assert.equal(status, 0, stderr); };
+  git('init', '-q'); git('add', '-A'); git('commit', '-qm', 'one');
+  p.write('src/a.js', "t('title'); t('cart.total')"); p.write('src/old/de.js', '');
+  git('commit', '-qam', 'two');
+  const { stdout } = p.run('unused');
+  assert.match(stdout, /used these once and stopped:\n.*cart\.gone.*\n {6}until \d{4}-\d\d-\d\d, [0-9a-f]+ src\/a\.js\n\nNo use found/);
+  // A language file is no code.
+  assert.match(stdout, /something else may ask for these:\n.*old\.a/);
+  assert.match(p.run('unused', '--sure').stdout, /1 of 7 texts/);
+  assert.match(p.run('unused', '--remove', '--sure').stderr, /removed 1 texts from 2 files/);
+  assert.deepEqual(Object.keys(JSON.parse(p.read('l/en.json')).cart), ['total']);
+  assert.equal(Object.keys(JSON.parse(p.read('l/ru.json')).old).length, 1);
+});
+test('--sure without a history removes nothing', t => {
+  const p = project(t, { 'l/en.json': en, 'l/ru.json': ru, 'src/a.js': "t('title'); t('cart.total')" });
+  const result = p.run('unused', '--remove', '--sure');
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /needs the Git history/);
+  assert.equal(p.read('l/en.json'), en);
+});
+test('a group goes with its last text', t => {
+  const p = project(t, { 'l/en.yml': 'en:\n  a: A\n  rss:\n    tag: Tag\n    all: All\n', 'l/lt.yml': 'lt:\n  a: B\n  rss:\n    tag: Tagas\n', 'a.rb': "t('a'); t('rss.all')" });
+  const result = p.run('unused', '--remove');
+  assert.doesNotMatch(result.stderr, /by hand/);
+  assert.equal(p.read('l/en.yml'), 'en:\n  a: A\n  rss:\n    all: All\n');
+  assert.equal(p.read('l/lt.yml'), 'lt:\n  a: B\n');
+});
+test('removes a text of a string catalog with all of its languages', t => {
+  const entry = (key, text) => '    ' + JSON.stringify(key) + ' : {\n      "localizations" : {\n        "de" : {\n          "stringUnit" : {\n            "state" : "translated",\n            "value" : ' + JSON.stringify(text) + '\n          }\n        }\n      }\n    }';
+  const file = (...entries) => '{\n  "sourceLanguage" : "en",\n  "strings" : {\n' + entries.join(',\n') + '\n  },\n  "version" : "1.0"\n}\n';
+  const used = [entry('%1$lld of %2$@', '%1$lld von %2$@'), entry('Save', 'Sichern')];
+  const p = project(t, { 'App/Localizable.xcstrings': file(used[0], entry('Old one', 'Alt'), used[1], entry('Last', 'Letzte')), 'App/A.swift': 'Text("\\(items.filter { $0 == "a)" }.count) of \\(name ?? "none")"); Text("Save")' });
+  assert.match(p.run('unused').stdout, /2 of 4 texts are not used by the code, with 2 translations in 1 languages/);
+  assert.match(p.run('unused', '--remove').stderr, /removed 2 texts from 1 files/);
+  assert.equal(p.read('App/Localizable.xcstrings'), file(...used));
+});
+test('reads the texts in Swift code', () => {
+  assert.deepEqual(swiftTexts('Text("a \\(b ? "c" : "d \\(e)") f\\n") // "x\nlet y = """\n  one\n  two \\(z)\n  """'), ['c', 'd \u0001', 'a \u0001 f\n', 'one\ntwo \u0001']);
+  assert.equal(withoutValues('%1$lld of %@, 50%% off, %.2f'), '\u0001 of \u0001, 50% off, \u0001');
 });

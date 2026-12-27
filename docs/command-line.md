@@ -106,12 +106,15 @@ npx dizelint unused
 
 Texts often stay behind when a screen is removed, and are then translated into every new language. Run this in the main folder of the project. It lists the texts of the original language that the code does not show, with file and line, and counts their translations. Nothing is changed.
 
+The list has two parts. For texts that **the code used once**, the Git history shows the commit in which it stopped, so these were left behind. For the others **no use was found**, neither in the code nor in its history. A server, a database or an app store may ask for them, so look at these first. The history has to be complete for this, with `fetch-depth: 0` in GitHub Actions.
+
 - `dizelint unused --remove` takes the listed texts out of the original and out of every translation. The rest of each file stays as it is. Commit first and review the difference.
+- `dizelint unused --remove --sure` takes out only the texts that the code used once. `--sure` also shortens the list.
 - `--keep "errors.*"`, or `"keep"` in the settings file, protects texts that a server or a database asks for.
 - `--code FOLDER` reads other folders instead of the current one, for example when the server is a project of its own. Repeat it for each folder.
-- `--strict` exits with 1 when there are unused texts, and `--format json` writes the list for other tools.
+- `--strict` exits with 1 when there are unused texts, and `--format json` writes the list for other tools, with the commit as `lastUse`.
 
-When in doubt, a text counts as used: when the code builds its key, when its key is written anywhere in quotes, or when a framework reads it. If the code uses less than 40% of the texts, DizeLint stops, because the rest of the code is probably somewhere else. In an `.xcstrings` file the texts are listed but not removed, because Xcode does that itself.
+When in doubt, a text counts as used: when the code builds its key, when its key is written anywhere in quotes, or when a framework reads it. If the code uses less than 40% of the texts, DizeLint stops, because the rest of the code is probably somewhere else. In an `.xcstrings` file a text goes with all of its languages. Places that cannot be edited safely are named, so that you can do it by hand.
 
 ## Compare languages
 

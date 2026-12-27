@@ -2,7 +2,7 @@
 
 **Uygulamandaki bozuk çevirileri kullanıcılarından önce bulur.** Hesap, dosya yükleme ve ayar gerekmez.
 
-[**Tarayıcıda dene**](https://orxanmammadov.github.io/dizelint/) · [npm](https://www.npmjs.com/package/dizelint) · [GitHub Marketplace](https://github.com/marketplace/actions/dizelint-locale-review) · [English](README.md)
+[**Tarayıcıda dene**](https://orxanmammadov.github.io/dizelint/) · [npm](https://www.npmjs.com/package/dizelint) · [GitHub Marketplace](https://github.com/marketplace/actions/dizelint-locale-review) · [English](../README.md)
 
 ## Başla
 
@@ -29,8 +29,8 @@ Ayar dosyasını ve GitHub iş akışını yazar. Bugünkü sorunlar bir kez kay
 - **Bozuk mesajlar:** Kapanmamış bir çoğul veya etiket yüzünden uygulama hata gösterebilir.
 - **Eksik metinler ve çoğul biçimleri**
 - **Koddaki hatalar**
-- **Kullanılmayan metinler:** `npx dizelint unused` hiçbir kodun göstermediği metinleri listeler, `--remove` onları bütün dillerden siler.
+- **Kullanılmayan metinler:** `npx dizelint unused` hiçbir kodun göstermediği metinleri ve kodun onları hangi commit’te bıraktığını listeler. `--remove` onları bütün dillerden siler.
 
 Çevirinin güzel olup olmadığını değerlendirmez. Yanlış bir bulguyu `dizelint accept` ile bilinenlere ekleyebilirsin.
 
-[Türkçe kılavuz](docs/kilavuz.tr.md) · [İngilizce ayrıntılar](README.md#more) · [Katkı rehberi](CONTRIBUTING.md) · [MIT lisansı](LICENSE)
+[Türkçe kılavuz](kilavuz.tr.md) · [İngilizce ayrıntılar](../README.md#documentation) · [Katkı rehberi](../CONTRIBUTING.md) · [MIT lisansı](../LICENSE)

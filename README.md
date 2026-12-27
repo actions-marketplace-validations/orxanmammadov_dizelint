@@ -1,69 +1,104 @@
 # DizeLint
 
-[![npm](https://img.shields.io/npm/v/dizelint)](https://www.npmjs.com/package/dizelint) [![Checks](https://github.com/orxanmammadov/dizelint/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/orxanmammadov/dizelint/actions) [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![npm version](https://img.shields.io/npm/v/dizelint?color=1f6feb)](https://www.npmjs.com/package/dizelint)
+[![CI](https://img.shields.io/github/actions/workflow/status/orxanmammadov/dizelint/ci.yml?branch=main&label=CI)](https://github.com/orxanmammadov/dizelint/actions/workflows/ci.yml)
+[![Node.js 20+](https://img.shields.io/node/v/dizelint)](https://nodejs.org)
+[![MIT license](https://img.shields.io/npm/l/dizelint)](https://github.com/orxanmammadov/dizelint/blob/main/LICENSE)
 
-**Finds the translations that are broken in your app, before your users do.** No account, no upload, no configuration.
+A linter for translation files. It finds broken variables, outdated texts and missing plural forms in web, mobile and server projects, on the command line, in GitHub Actions and [in the browser](https://orxanmammadov.github.io/dizelint/).
 
-[**Try it in your browser**](https://orxanmammadov.github.io/dizelint/) · [npm](https://www.npmjs.com/package/dizelint) · [GitHub Marketplace](https://github.com/marketplace/actions/dizelint-locale-review) · [Türkçe](README.tr.md)
+[![npx dizelint reports 201 broken translations in Uptime Kuma, such as {date} written as {data} in Italian](https://raw.githubusercontent.com/orxanmammadov/dizelint/main/docs/terminal.png)](https://orxanmammadov.github.io/dizelint/)
 
-[![The start page of DizeLint with the three kinds of problems it finds](preview.png)](https://orxanmammadov.github.io/dizelint/)
+<sub>Real findings in <a href="https://github.com/louislam/uptime-kuma">Uptime Kuma</a>, shortened.</sub>
 
-## Start
+## Quick start
 
-Run this in the folder of your project. It needs Node.js 20 or newer, finds the texts by itself and changes nothing.
+Run it in the folder of a project. It finds the translations by itself and changes nothing.
 
 ```sh
 npx dizelint
 ```
 
-This is the real output for [Uptime Kuma](https://github.com/louislam/uptime-kuma), shortened:
-
-```text
-DizeLint · 79 languages, compared with src/lang/en.json
-
-201 broken translations. The app may show a wrong text or an error there.
-
-  src/lang/bn.json:1047  {documentation} is missing  (this text is broken in 10 more languages)
-    original  How to get the Trigger ID and API Keys is explained in the {documentation}
-    Bangla    ট্রিগার আইডি এবং এপিআই কী কীভাবে পাবেন তা {ডকুমেন্টেশন}-এ ব্যাখ্যা করা হয়েছে
-```
-
-No Node.js? [Open the page](https://orxanmammadov.github.io/dizelint/) and enter the address of a GitHub project, or open a folder. Your own files stay on your device.
-
-## Check every pull request
+To check every pull request, let it write the settings and the workflow:
 
 ```sh
 npx dizelint init
 ```
 
-This writes the settings and a GitHub workflow. Problems that you already have are noted once, so **only new ones fail the check**. Missing translations never do. Commit the files, and you are done. [What exactly it writes](docs/command-line.md#set-up-a-project)
+Existing problems are recorded once, so only new ones fail the check.
 
-## What it finds
+## GitHub Action
 
-| Problem | Example |
+`init` creates this workflow. To write it yourself, name the folder of the translations:
+
+```yaml
+name: Translations
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  translations:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: orxanmammadov/dizelint@v0
+        with:
+          directory: src/locales
+```
+
+Findings appear as annotations on the pull request and in the summary of the run. [All inputs](https://github.com/orxanmammadov/dizelint/blob/main/docs/github-actions.md)
+
+## What it checks
+
+| Check | Example |
 | --- | --- |
-| **Broken variables** | `Hi {name}` became `Selam {ad}`, so people see “{ad}” instead of their name |
-| **Outdated translations** | The English text now warns that data is deleted, and 11 languages still have the old text. [How it works](docs/outdated.md) |
-| **Broken messages** | A plural or a tag that is not closed, so the app shows an error or nothing |
-| **Missing texts and forms** | Keys that a language lacks, or the Polish plural form that English does not have |
-| **Mistakes in the code** | `t('cart.titel')` asks for a key that does not exist, or the text needs `{name}` and the code never hands it over. `init` turns this on. [Details](docs/command-line.md#find-keys-that-the-source-lacks) |
+| Variables | `Hi {name}` was translated as `Selam {ad}`, so users see `{ad}` |
+| Message syntax | An ICU plural or a tag that is never closed |
+| Plural forms | Polish needs `few` and `many`, which English does not have |
+| Missing texts | Keys that a language lacks, or that are still in English |
+| Outdated texts | The original changed after it was translated, according to the Git history |
+| Use in code | `t('cart.titel')` has no text, or the code never passes `{name}` |
+| Unused texts | No code shows the text, but it is still translated into every language |
 
-**Texts that no code uses** are translated for nobody. `npx dizelint unused` lists them, and `--remove` takes them out of every language. [How it decides](docs/command-line.md#find-texts-that-no-code-uses)
+## Commands
 
-It can also [correct renamed variables](docs/command-line.md#correct-renamed-variables) and [remove unused keys](docs/command-line.md#remove-unknown-keys).
+| Command | |
+| --- | --- |
+| `dizelint` | Check the project and show what is broken |
+| `dizelint init` | Set up the check for pull requests |
+| `dizelint accept` | Record the current findings as known |
+| `dizelint --fix` | Restore renamed variables |
+| `dizelint --only outdated` | List translations that are older than their original |
+| `dizelint unused` | List texts that no code uses. `--remove` deletes them in every language |
 
-## Works with
+[All options and the settings file](https://github.com/orxanmammadov/dizelint/blob/main/docs/command-line.md)
 
-JSON (i18next, vue-i18n, next-intl and others), JavaScript and TypeScript, Flutter `.arb`, Android `strings.xml`, Apple `.strings`, `.stringsdict` and `.xcstrings`, Laravel PHP, and YAML for Rails and Symfony. [Details for each type](docs/formats.md)
+## Supported formats
 
-## Good to know
+| Platform | Files |
+| --- | --- |
+| Web | JSON for i18next, vue-i18n, next-intl and others, JavaScript and TypeScript modules |
+| Android | `strings.xml` |
+| Apple | `.strings`, `.stringsdict`, `.xcstrings` |
+| Flutter | `.arb` |
+| Server | Laravel PHP files, YAML for Rails and Symfony |
 
-- DizeLint compares variables, structure and history. It does not judge whether a translation is good.
-- It never runs the code of your project and does not send your texts anywhere. The page uses the network only when you open a GitHub project.
-- A wrong finding? `dizelint accept` adds it to the known ones. Please also [tell me about it](https://github.com/orxanmammadov/dizelint/issues).
+[Details for each format](https://github.com/orxanmammadov/dizelint/blob/main/docs/formats.md)
 
-## More
+## Privacy and limits
 
-[Command line](docs/command-line.md) · [Outdated translations](docs/outdated.md) · [GitHub Actions](docs/github-actions.md) · [The page](docs/page.md) · [File types](docs/formats.md) · [Contributing](CONTRIBUTING.md)
+DizeLint never runs the code of a project and sends no texts anywhere. It checks variables, structure and history. It does not judge how good a translation is.
 
-[MIT](LICENSE) · [Third-party notices and font licenses](THIRD_PARTY.txt)
+## Documentation
+
+- [Command line and settings](https://github.com/orxanmammadov/dizelint/blob/main/docs/command-line.md)
+- [GitHub Actions](https://github.com/orxanmammadov/dizelint/blob/main/docs/github-actions.md)
+- [Outdated translations](https://github.com/orxanmammadov/dizelint/blob/main/docs/outdated.md)
+- [The browser version](https://github.com/orxanmammadov/dizelint/blob/main/docs/page.md)
+- [Türkçe](https://github.com/orxanmammadov/dizelint/blob/main/docs/tr.md)
+
+Report wrong findings and ideas in the [issues](https://github.com/orxanmammadov/dizelint/issues). Pull requests are welcome, see [Contributing](https://github.com/orxanmammadov/dizelint/blob/main/CONTRIBUTING.md).
+
+## License
+
+[MIT](https://github.com/orxanmammadov/dizelint/blob/main/LICENSE). Third-party notices are in [THIRD_PARTY.txt](https://github.com/orxanmammadov/dizelint/blob/main/THIRD_PARTY.txt).

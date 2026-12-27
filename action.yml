@@ -1,5 +1,5 @@
 name: DizeLint locale review
-description: Find broken translations in pull requests. Reads JSON, JS, Flutter, Android, iOS, PHP and YAML files.
+description: Lint translation files in pull requests. Finds broken variables, outdated texts and missing plurals.
 branding:
   icon: globe
   color: purple
