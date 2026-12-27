@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { check, CatalogError, countMessages, emptyCatalog, formatOf, localeOf, pointer, repeats, rules, syntaxes } from '../lib/check.js';
+import { check, CatalogError, countMessages, emptyCatalog, formatOf, localeOf, pointer, readPair, repeats, rules, syntaxes } from '../lib/check.js';
 import { absentFile, discover } from '../lib/discover.js';
 import { fixAll } from '../lib/fix.js';
 import { removeExtra } from '../lib/write.js';
@@ -15,9 +15,13 @@ import { readCode } from '../lib/code.js';
 import { keeping, readSources } from '../lib/usage.js';
 import { question, readAnswer } from '../lib/meaning.js';
 import { spawnSync } from 'node:child_process';
+import { findFolders, overview, setupReport, toBaseline, usesGitHub, workflow, WORKFLOW } from '../lib/start.js';
 import { excerpts, findOutdated, groupOutdated } from '../lib/history.js';
 
 const help = [
+  'dizelint                                         Find the translations here and show what is broken',
+  'dizelint init [FOLDER ...]                       Set up a check for every pull request',
+  'dizelint accept                                  Add all current findings to the known ones (baseline)',
   'dizelint [options] SOURCE TARGET [TARGET2 ...]    JSON, ARB, JS, TS, PHP, .strings, XML or YAML files',
   'dizelint [options] FILE.xcstrings                String catalog with all languages',
   'dizelint [options] FOLDER [FOLDER2 ...]',
@@ -39,6 +43,7 @@ const help = [
   '  --judge COMMAND              With --outdated, let a language model decide whether the meaning changed',
   '                               (the question goes to its standard input, as in --judge "ollama run llama3.2")',
   '  --strict                     Fail on warnings too',
+  '  -v, --version                Show the version',
   '  -h, --help                   Show help',
   'Exit 0 = clean or warnings only, 1 = findings, 2 = input/usage error.'
 ].join('\n');
@@ -118,10 +123,14 @@ function run() {
     options: {
       syntax: { type: 'string' }, format: { type: 'string', default: 'text' },
       strict: { type: 'boolean' }, only: { type: 'string' }, baseline: { type: 'string' }, locale: { type: 'string' },
-      'source-language': { type: 'string' }, ignore: { type: 'string', multiple: true }, config: { type: 'string' }, prune: { type: 'boolean' }, outdated: { type: 'boolean' }, since: { type: 'string' }, judge: { type: 'string' }, code: { type: 'string', multiple: true }, keep: { type: 'string', multiple: true }, fix: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
+      'source-language': { type: 'string' }, ignore: { type: 'string', multiple: true }, config: { type: 'string' }, prune: { type: 'boolean' }, outdated: { type: 'boolean' }, since: { type: 'string' }, judge: { type: 'string' }, code: { type: 'string', multiple: true }, keep: { type: 'string', multiple: true }, fix: { type: 'boolean' }, version: { type: 'boolean', short: 'v' }, help: { type: 'boolean', short: 'h' }
     }
   });
   if (values.help) { console.log(help); return 0; }
+  if (values.version) { console.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version); return 0; }
+  // A folder may have the name of a command.
+  const command = ['init', 'accept'].includes(positionals[0]) && !existsSync(positionals[0]) ? positionals.shift() : undefined;
+  const plain = !command && !positionals.length && process.argv.length === 2;
   const encodings = new Map();
   const read = file => {
     const data = readFileSync(file);
@@ -133,8 +142,17 @@ function run() {
   };
   const configFile = values.config ?? (existsSync('dizelint.config.json') ? 'dizelint.config.json' : undefined);
   const config = configFile === undefined ? {} : parseConfig(read(configFile), configFile);
-  const paths = positionals.length ? positionals : config.folders ?? [];
-  if (!paths.length) throw new Error(help);
+  if (command === 'init' && configFile !== undefined) throw new Error(configFile + ' is already here, nothing was changed. To accept the current findings, use "accept"');
+  if (command === 'accept' && configFile === undefined) throw new Error('"accept" needs the settings that "init" writes');
+  if (command && (values.fix || values.prune)) throw new Error('Use --fix and --prune without "' + command + '"');
+  const github = command === 'init' && usesGitHub();
+  if (command === 'init') values.only ??= 'duplicate,type,placeholder,icu,tag';
+  let paths = (positionals.length ? positionals : config.folders ?? []).map(path => path.replace(/(?<=[^\\/])[\\/]+$/, '')), found;
+  if (!paths.length) {
+    if (values.prune) throw new Error('--prune removes texts, so name the folder of the translations');
+    found = findFolders(values['source-language'] ?? config.sourceLanguage, [...config.ignore ?? [], ...values.ignore ?? []]);
+    paths = found.folders;
+  }
   const folders = paths.some(isFolder);
   // Options on the command line win over the file.
   if (folders) values['source-language'] ??= config.sourceLanguage;
@@ -144,19 +162,20 @@ function run() {
   values.strict ??= config.strict;
   values.baseline ??= config.baseline;
   if (!syntaxes.includes(values.syntax)) throw new Error('Unknown syntax ' + values.syntax);
-  if (!['text', 'json', 'github', 'table', 'markdown'].includes(values.format)) throw new Error('Unknown format ' + values.format);
+  if (plain && found && configFile === undefined) values.format = 'overview';
+  if (!['text', 'overview', 'json', 'github', 'table', 'markdown'].includes(values.format)) throw new Error('Unknown format ' + values.format);
   const selected = values.only === undefined ? rules : values.only.split(',').map(code => code.trim());
   if (!selected.every(code => rules.includes(code))) throw new Error('Choose from ' + rules.join(', '));
   const history = values.outdated ?? config.outdated ?? (values.only !== undefined && selected.includes('outdated'));
   for (const name of ['since', 'judge']) if (values[name] !== undefined && !history) throw new Error('--' + name + ' needs --outdated');
   if (values.locale !== undefined && localeOf(values.locale) === undefined) throw new Error('Unknown locale ' + values.locale);
-  const pairs = findPairs(paths, values, read);
-  const previous = values.baseline === undefined ? new Set() : baseline(read(values.baseline));
+  const pairs = found?.pairs ?? findPairs(paths, values, read);
+  const previous = values.baseline === undefined || command ? new Set() : baseline(read(values.baseline));
   const reports = [], entries = [], problems = new Set(), seen = new Set();
   // Without --code only --prune looks at the code.
   const folder = values.code ?? config.code, none = folder?.length === 1 && folder[0] === 'none';
   const keep = keeping([...config.keep ?? [], ...values.keep ?? []]);
-  let uses, fixed = 0;
+  let uses, fixed = 0, known = 0;
   const sources = new Set(pairs.map(pair => pair.source));
   if (!none && (folder || values.prune)) {
     const missing = folder?.find(path => !isFolder(path) && !isFile(path));
@@ -202,6 +221,7 @@ function run() {
         }
         if (count + left) console.error('DizeLint — removed ' + count + ' unknown keys from ' + clean(target) + (left ? ', ' + left + ' need a change by hand' : ''));
       }
+      known += result.issues.filter(i => selected.includes(i.code) && previous.has(identity(source, target, i, locale))).length;
       entries.push({ label: locale ?? localeOf(target) ?? target, result });
       // A key repeated in the source is one finding, not one per language.
       const issues = wanted(absent ? [absentFile] : result.issues).filter(i => !repeats(seen, source, i));
@@ -234,7 +254,18 @@ function run() {
     if (found.some(i => values.strict || i.severity === 'error')) failed = true;
     reports.push({ source, target: file, checked: 0, issues: found });
   }
-  if (values.format === 'json') console.log(JSON.stringify(reports, null, 2));
+  if (command) return finish();
+  if (values.format === 'overview') {
+    const all = reports.flatMap(({ source, target, locale, issues }) => issues.map(issue => ({ source, target, label: locale ?? localeOf(target) ?? target, locale, issue })));
+    const texts = ({ source, target, locale, issue }) => {
+      const trees = readPair(read(source), read(target), { format: formatOf(source), sourceLocale: localeOf(source), locale: localeOf(locale ?? target) });
+      return [issue.sourcePath ?? issue.path, issue.path].map((path, i) => path.reduce((node, key) => node?.items?.get(key) ?? node?.items?.get(String(key)), trees[i])?.value).map(value => typeof value === 'string' ? value : undefined);
+    };
+    console.log(overview({ entries, found: all, sources: [...sources], texts }).split('\n').map(clean).join('\n'));
+    // Missing texts are normal at a first look.
+    failed = all.some(({ issue }) => issue.severity === 'error' && !['missing', 'blank'].includes(issue.code));
+  }
+  else if (values.format === 'json') console.log(JSON.stringify(reports, null, 2));
   else if (values.format === 'table') console.log(toTable(summarize(entries)));
   else if (values.format === 'markdown') console.log(toMarkdown(summarize(entries)));
   else for (const report of reports) {
@@ -269,11 +300,36 @@ function run() {
     const errors = all.filter(i => i.severity === 'error').length;
     const total = reports.reduce((sum, r) => sum + r.checked, 0);
     console.log('DizeLint · ' + entries.length + ' translations · ' + total + ' checked · ' +
-      errors + ' errors · ' + (all.length - errors) + ' warnings');
+      errors + ' errors · ' + (all.length - errors) + ' warnings' + (known ? ' · ' + known + ' known, not listed' : ''));
   }
   if (values.fix && !fixed) console.error('DizeLint — nothing to correct automatically');
   for (const problem of problems) console.error('DizeLint — ' + clean(problem));
   return problems.size ? 2 : failed ? 1 : 0;
+
+  // Write the files of "init" and "accept". Existing files are only replaced by "accept".
+  function finish() {
+    const total = reports.reduce((sum, report) => sum + report.issues.length, 0), file = values.baseline ?? 'dizelint.baseline.json';
+    if (command === 'accept') {
+      writeFileSync(file, toBaseline(reports));
+      console.log('DizeLint — ' + total + ' findings are in ' + clean(file) + ' now. Only new ones will be reported.' + (values.baseline ? '' : '\nAdd "baseline": "' + file + '" to ' + clean(configFile) + ' to use it.'));
+    } else {
+      if (total && existsSync(file)) throw new Error(file + ' is already here, nothing was changed');
+      const ignore = [...values.ignore, ...found?.ignore ?? []], written = ['dizelint.config.json'];
+      const settings = { folders: paths.map(path => path.replaceAll('\\', '/')), sourceLanguage: values['source-language'], ignore: ignore.length ? ignore : undefined,
+        syntax: values.syntax === 'auto' ? undefined : values.syntax, only: selected, strict: values.strict, baseline: total ? file : undefined };
+      writeFileSync('dizelint.config.json', JSON.stringify(settings, null, 2) + '\n');
+      if (total) { writeFileSync(file, toBaseline(reports)); written.push(file); }
+      if (github && !existsSync(WORKFLOW)) {
+        mkdirSync('.github/workflows', { recursive: true });
+        writeFileSync(WORKFLOW, workflow);
+        written.push(WORKFLOW);
+      }
+      console.log(setupReport({ folders: settings.folders, known: total, written, github }).split('\n').map(clean).join('\n'));
+    }
+    for (const problem of problems) console.error('DizeLint — ' + clean(problem));
+    if (problems.size) console.error('DizeLint — correct these files, or add them to "ignore" in the settings. The check fails until then');
+    return problems.size ? 2 : 0;
+  }
 }
 
 try { process.exitCode = run(); }

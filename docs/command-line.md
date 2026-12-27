@@ -1,0 +1,148 @@
+[← DizeLint](../README.md)
+
+# Command line
+
+## Start
+
+Use Node.js 20 or newer. `dizelint` without arguments looks for the texts below the current folder and shows what is broken, with examples. Folders for tests and samples are left out if there is anything else. Every option works without a folder too, except `--prune`.
+
+```text
+dizelint
+dizelint init [FOLDER ...]
+dizelint accept
+
+dizelint [--syntax auto|simple|icu|laravel] [--only RULES] [--strict] [--locale TAG]
+         [--format text|json|github|table|markdown] [--fix] [--prune] [--code FOLDER|FILE] [--keep PATTERN] [--outdated] [--since BRANCH|COMMIT] [--judge COMMAND] [--baseline REPORT.json]
+         [--config FILE] SOURCE TARGET [MORE ...]
+
+dizelint [options] [--source-language TAG] [--ignore PATTERN] FOLDER [MORE_FOLDERS ...]
+```
+
+To work on a checkout of this repository, run `npm ci`, `npm test` and `node bin/dizelint.js examples`.
+
+## Set up a project
+
+`dizelint init`, run in the main folder of a repository, writes up to three files and changes nothing else:
+
+- `dizelint.config.json` with the folders it found and the rules for broken texts. Missing translations are not among them, because every new text would fail the check until all languages have it. Add `"missing"` to `only` if you want that.
+- `dizelint.baseline.json` with the problems that you already have, one per line. Only new ones are reported.
+- `.github/workflows/translations.yml`, which checks every pull request. It is left out for projects on other hosts.
+
+Existing files are never overwritten. `dizelint accept` writes the baseline again with all current findings, for example after a false alarm. To remove DizeLint, delete the three files.
+
+## Check a whole folder
+
+`dizelint locales` finds the English catalogs below `locales` and compares each with its translations. It recognizes
+
+- one file per language, `en.json` and `tr.json`, also `app_en.json` and `app_tr.json`, or `enUS.ts` and `trTR.ts`
+- one folder per language, `en/common.json` and `tr/common.json`, at any depth
+- a language inside the file name, `en.common.json` or `messages.en.json`
+
+With one folder per language, a file that a language lacks entirely is reported as one `missing` finding. Use `--source-language de` when the reference is not English. Hidden folders, `node_modules` and symbolic links are skipped. Composer's `vendor` folder is skipped too, while Laravel's `lang/vendor` is checked. Files with an unknown language code and PHP or JavaScript files that hold no catalog are named on standard error. Only translations with findings are listed, followed by a total. A folder without any pair is an error, so a wrong path cannot pass unnoticed.
+
+| Rule | Checks |
+| --- | --- |
+| `duplicate` | A key written twice, so its first text is lost. A warning if both texts are equal |
+| `placeholder` | Lost, added or renamed variables and changed ICU selectors |
+| `icu` | Invalid ICU syntax on either side of a compared message |
+| `missing` | Absent source keys in the translation |
+| `blank` | Empty or whitespace-only translations of nonempty messages |
+| `type` | A change of JSON type, including an object becoming an array |
+| `extra` | Target-only keys, reported as warnings |
+| `tag` | Lost, added or unclosed markup such as `<b>` or `<0>`, reported as warnings |
+| `plural` | A plural form the target language needs, such as Polish `_many`, reported as warnings |
+| `untranslated` | Text that still equals the source, reported as a warning |
+| `outdated` | Translations of a source text that changed later, reported as warnings. Only with `--outdated` |
+
+Use `--only placeholder,icu` for incomplete locales. An unreadable catalog does not stop the others from being checked, and the exit code is still 2. Exit codes are **0** for a pass, **1** for findings that fail the check and **2** for bad arguments, unreadable files or invalid input. Warnings fail only with `--strict`. GitHub annotations point at the target key or the nearest existing parent for a missing key. Source ICU errors point at the source.
+
+## Correct renamed variables
+
+`dizelint locales --fix` replaces a variable when a message lacks exactly one and has exactly one unknown, for example `{şehir}` instead of `{city}`. Several variables are replaced when they differ only in case, `-` or `_`, such as `{filtertype}` instead of `{filterType}`. Only the variable changes. Quotes, comments and layout stay as they are. Findings hidden by `--only` or a baseline stay untouched. Everything else needs a translator and is still reported. It works for every file type. In Laravel files a suffix cannot be told apart from an unknown name, so `:adın` becomes `:name` and the suffix has to be added again. Commit your work first and review the difference.
+
+## Remove unknown keys
+
+`dizelint locales --prune` removes the keys that the source does not have, in every file type. Everything else in the file stays as it is. A key that cannot be removed safely is left and counted. Keys that the code may use stay, and the output names the file. For this the current folder is read, or the folders given with `--code`. Without any code nothing is removed, unless you pass `--code none`.
+
+A key counts as used when it is written in the code (`t('cart.title')`, `R.string.title`, `l10n.title`), when the code builds it (`'error.' + code`, `` `status.${name}.label` ``), or when a framework reads it, as with `validation.php`. A group is judged key by key.
+
+Keys can also come from a database or a server. There are three ways to name them:
+
+- SQL, CSV, JSON, YAML and TOML files in the project, such as seeds, are read like code.
+- `--code export.csv` reads a file with keys, for example an export of the database. Add `--code .` to read the project too.
+- `--keep "errors.*"`, or `"keep": ["errors.*"]` in the settings file, protects keys that are managed elsewhere. `*` stands for any text.
+
+Commit first and review the difference. `--ignore` hides translations, not code. Files over 1 MB are not read, and `--prune` names them. `--ignore`, `--only` and a baseline limit it like `--fix`.
+
+## Find keys that the source lacks
+
+```sh
+dizelint locales --code src
+```
+
+This reports calls such as `t('cart.titel')`, `$t()`, `__()`, `<Trans i18nKey>` and `<FormattedMessage id>` whose key is in no source catalog, so people would see the key itself. The rule is called `undefined`. A call with a default text is a warning. Only keys with a group that a catalog has (`cart`) are reported, because others may belong to a library. Tests and comments are left out. Set `"code": ["src"]` in the settings file to include it in every run and in the GitHub Action.
+
+## Compare languages
+
+```text
+$ dizelint examples --format table
+Language          Ready             Broken  Missing  Untranslated
+Turkish (tr)      ███████░░░   77%       3        1             0
+Azerbaijani (az)  ██████████  100%       0        0             0
+```
+
+**Ready** is the share of source messages that have a translation without errors that differs from the source, apart from names and short labels. `--format markdown` prints the same table for a pull request. The table always covers all rules, while `--only` and `--baseline` decide the exit code.
+
+## Plural keys
+
+Catalogs with one key per plural form (`day_one`, `day_other`, or nested `one` and `other`) follow the rules of the target language. Japanese does not need `day_one`, and a Russian `day_few` is compared with the source's `day_other`. A translation may write "one day" without `{{count}}` only where that form covers a single number. In Russian, `one` also means 21, so the variable must stay.
+
+## Text left in the source language
+
+`untranslated` reports a translation that equals its source when it contains at least two ordinary lowercase words, such as "Forgot your password?". Names and short labels such as "Email", "QR Code" or "Save changes" can be the same on purpose and are not reported. The rule needs to know both languages and skips variants of one language, such as `en` and `en-GB`.
+
+The language comes from the file name or its folder, for example `tr.json`, `messages.az.json` or `locales/pt_BR/common.json`. Set `--locale` when the path does not say it.
+
+## Keep settings in a file
+
+Put `dizelint.config.json` in the folder where you run the command, then run `dizelint` without arguments.
+
+```json
+{
+  "folders": ["lang", "resources/js/locales"],
+  "sourceLanguage": "en",
+  "ignore": ["lang/vendor", "**/drafts/*.json"],
+  "only": ["placeholder", "icu", "tag"],
+  "strict": true
+}
+```
+
+`syntax` and `baseline` can be set too. Command line options win over the file, and `--ignore` adds to its list. A pattern without a slash matches a file or folder name anywhere. Other patterns match the path as DizeLint prints it. An unknown setting is an error, so typos cannot disable a check. The GitHub Action reads the file from the root of the repository. Its inputs win over the file, and without `directory`, `source` and `targets` it checks the `folders`. Baseline and folder paths are relative to the root.
+
+## Introduce checks to a project with existing issues
+
+Save a report once. This first command still exits with 1 when it finds errors.
+
+```sh
+dizelint en.json tr.json az.json --format json > accepted.json
+dizelint en.json tr.json az.json --baseline accepted.json --format github
+```
+
+Keep the same relative file names. Baseline matching uses the file pair, JSON Pointer, rule, types and token differences. Moving a line is harmless. A different missing variable is reported. Periodically regenerate and review the full baseline to retire fixed entries. Do not regenerate it in the same job that checks changes.
+
+## Use as a library
+
+```js
+import { check } from './lib/check.js';
+
+const result = check('{"greeting":"Hi {name}"}', '{"greeting":"Selam {ad}"}');
+console.log(result.issues[0].suggestion); // Selam {name}
+```
+
+Pass `{ format: 'arb' }`, `{ format: 'js' }`, `{ format: 'php' }`, `{ format: 'strings' }`, `{ format: 'stringsdict' }`, `{ format: 'xcstrings' }` (the same text twice, with a `locale`), `{ format: 'xml' }` or `{ format: 'yaml' }` as the third argument for other files. Inputs are UTF-8 JSON or ARB objects, PHP arrays, Apple strings, Android resources or YAML mappings, nested up to 100 levels. Each issue includes a typed path, a JSON Pointer and one-based line numbers. The checked count tracks source leaves, counting a type mismatch once and skipping that subtree. Extra subtrees yield one warning each.
+
+## Scope and trade-offs
+
+- **Auto** selects ICU when either side contains a typed ICU argument. Otherwise **simple** recognizes common brace forms, including `{{name}}`, `{0}` and `{name}`, a subset of printf slots such as `%s`, `%d` and `%2$s`, Go's `%[2]s` and `%v`, Python's `%(name)s` and formatted .NET slots such as `{0:N2}` (the format itself may change). A percentage followed by a suffix, as in Turkish `%50si`, is left alone. It checks repeated variables and allows named arguments to move. Literal code examples may need manual review.
+- **ICU** uses FormatJS and compares argument names and types, select labels, plural offsets and exact-number branches. It allows language-specific plural categories. The comparison is across the whole message. It does not validate each branch separately, number styles or the placement of `#`.
+- The checker does not judge meaning or translate text. Tags are compared by name, without their attributes. Check suggested replacements in the application. Only simple tokens with one clear replacement receive suggestions.

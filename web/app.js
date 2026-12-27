@@ -818,13 +818,9 @@ function renderPast() {
   if (folder.same?.size) $('showSame').onclick = () => { folder.same = null; done.forEach(analyse); render(); };
 }
 
-// A language model decides whether a new wording means the same. The one in Chrome runs on the device.
+// A language model decides whether a new wording means the same. People ask the one they already use.
 async function askMeaning() {
   const project = folder, changes = [...new Map(pairs.flatMap(pair => pair.result.issues.filter(issue => issue.code === 'outdated')).map(issue => [JSON.stringify([issue.before, issue.after]), issue])).entries()];
-  const language = (localeOf(files.sourceLocale ?? files.source.name) ?? 'en').split(/[-_]/)[0];
-  const settings = { expectedInputs: [{ type: 'text', languages: [...new Set(['en', language])] }], expectedOutputs: [{ type: 'text', languages: ['en'] }] };
-  let state = 'unavailable';
-  try { state = await globalThis.LanguageModel?.availability(settings) ?? state; } catch { /* not in this browser */ }
   const finish = same => {
     if (folder !== project) return;
     folder.same = new Set([...folder.same ?? [], ...same]);
@@ -836,9 +832,9 @@ async function askMeaning() {
     toast(same.length + ' ' + t('sameHidden'));
   };
   const text = question(changes.map(([, issue]) => issue));
-  open(t('askMeaning'), '<p>' + t('meaningAbout') + '</p>' + (state === 'unavailable' ? '' : '<div class="option"><div class="label">' + t('ownModel') + '</div><p class="soft">' + t(state === 'available' ? 'ownModelText' : 'ownModelDownload') + '</p><button class="primary" id="ownModel">' + t('ownModelGo') + '</button></div>') +
-    '<div class="option"><div class="label">' + t('otherModel') + '</div><ol class="steps"><li>' + t('otherCopy') + ' <button class="border" id="copyQuestion">' + t('copyQuestion') + '</button></li><li><label for="answer">' + t('otherPaste') + '</label><textarea id="answer" spellcheck="false" placeholder="1: same&#10;2: changed"></textarea></li></ol>' +
-    '<p role="alert" id="invalid"></p><button class="primary" id="useAnswer">' + t('useAnswer') + '</button></div>');
+  open(t('askMeaning'), '<p>' + t('meaningAbout') + '</p>' +
+    '<ol class="steps"><li>' + t('otherCopy') + ' <button class="border" id="copyQuestion">' + t('copyQuestion') + '</button></li><li><label for="answer">' + t('otherPaste') + '</label><textarea id="answer" spellcheck="false" placeholder="1: same&#10;2: changed"></textarea></li></ol>' +
+    '<p role="alert" id="invalid"></p><button class="primary" id="useAnswer">' + t('useAnswer') + '</button>');
   $('copyQuestion').onclick = async () => {
     try { await navigator.clipboard.writeText(text); }
     catch { $('answer').value = text; $('answer').select(); document.execCommand('copy'); $('answer').value = ''; }
@@ -848,29 +844,6 @@ async function askMeaning() {
     const answers = readAnswer($('answer').value, changes.length);
     if (!answers.size) { $('invalid').textContent = t('noAnswer'); return; }
     finish([...answers].filter(([, same]) => same).map(([index]) => changes[index][0]));
-  };
-  if ($('ownModel')) $('ownModel').onclick = async () => {
-    const control = new AbortController(), button = $('ownModel');
-    button.disabled = true;
-    $('modal').addEventListener('close', () => control.abort(), { once: true });
-    try {
-      const session = await LanguageModel.create({ ...settings, signal: control.signal, monitor: m => m.addEventListener('downloadprogress', e => { button.textContent = t('downloading') + ' ' + Math.round(e.loaded * 100) + '%'; }) });
-      const same = [];
-      for (const [i, [key, issue]] of changes.entries()) {
-        button.textContent = t('checking') + ' ' + (i + 1) + ' / ' + changes.length;
-        // Every text gets a fresh copy, so earlier ones cannot influence it.
-        const copy = await session.clone({ signal: control.signal });
-        if (readAnswer(await copy.prompt(question([issue]), { signal: control.signal }), 1).get(0)) same.push(key);
-        copy.destroy();
-      }
-      session.destroy();
-      finish(same);
-    } catch (error) {
-      if (control.signal.aborted) return;
-      $('invalid').textContent = error.message;
-      button.disabled = false;
-      button.textContent = t('ownModelGo');
-    }
   };
 }
 

@@ -1,5 +1,5 @@
 name: DizeLint locale review
-description: Check JSON, ARB, JavaScript, PHP, YAML, Apple .strings, .xcstrings and Android XML translations and flag potentially untranslated ICU branches without installing project dependencies.
+description: Find broken translations in pull requests. Reads JSON, JS, Flutter, Android, iOS, PHP and YAML files.
 branding:
   icon: globe
   color: purple

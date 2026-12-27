@@ -1,7 +1,7 @@
 {
   "name": "dizelint",
   "version": "0.22.0",
-  "description": "Review missing translations, placeholders and ICU selectors in JSON, ARB, JavaScript, TypeScript, PHP, YAML, Apple .strings, .stringsdict, .xcstrings and Android XML locale files, offline or in CI.",
+  "description": "Find broken, outdated and missing translations in JSON, JavaScript, Flutter, Android, iOS, Laravel, Rails and Symfony projects.",
   "homepage": "https://orxanmammadov.github.io/dizelint/",
   "bugs": "https://github.com/orxanmammadov/dizelint/issues",
   "license": "MIT",
@@ -9,14 +9,19 @@
   "keywords": [
     "i18n",
     "l10n",
+    "internationalization",
+    "localization",
     "translation",
+    "i18next",
+    "vue-i18n",
     "icu",
-    "json",
     "flutter",
-    "arb",
-    "typescript",
     "android",
-    "lint"
+    "ios",
+    "laravel",
+    "rails",
+    "lint",
+    "cli"
   ],
   "engines": {
     "node": ">=20"
@@ -28,6 +33,7 @@
   "files": [
     "bin",
     "lib",
+    "docs",
     "examples",
     "index.html",
     "THIRD_PARTY.txt",
