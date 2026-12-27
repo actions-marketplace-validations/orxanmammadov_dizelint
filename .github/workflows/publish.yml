@@ -1,0 +1,38 @@
+name: Publish to npm
+# npm trusts this file by name (package settings, Trusted publishing), so no
+# token is stored here. Renaming the file breaks publishing.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  # Publishes the version in package.json from main, for a tag that was missed.
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: npm-publish
+jobs:
+  publish:
+    if: github.repository == 'orxanmammadov/dizelint' && (github.event_name == 'push' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Compare the tag with package.json
+        if: github.event_name == 'push'
+        run: test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: git diff --exit-code -- index.html THIRD_PARTY.txt
+      # Publish the committed files, the same ones the GitHub Action runs.
+      - run: git checkout -- .
+      - run: npm publish --ignore-scripts
