@@ -30,7 +30,7 @@ Select a card to review that language. A dot marks changes that you have not dow
 
 Drop a reference file on **Source** and another on **Translation**, or use the pencil buttons to paste text. Review each finding. **Download translation** saves the current target as a new file. **Report** exports the findings, including possible replacement strings. Check reports for private content before sharing them.
 
-Files stay in memory. The page includes its fonts and scripts, makes no network requests and has a 5 MB per-file limit. Close the tab to discard edits. The editor keeps up to twelve undo steps.
+Files stay in memory. The page includes its fonts and scripts, uses the network only when you open a GitHub project, and has a 5 MB per-file limit. Close the tab to discard edits. The editor keeps up to twelve undo steps.
 
 ## Check a pull request with GitHub Actions
 
