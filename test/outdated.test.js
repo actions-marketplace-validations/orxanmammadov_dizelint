@@ -6,8 +6,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readPair } from '../lib/check.js';
-import { changedTexts, reworded, wordDiff } from '../lib/outdated.js';
+import { followSource, reworded, suspects, unchangedSince, wordDiff } from '../lib/outdated.js';
 import { excerpts } from '../lib/history.js';
+import { changesOf, earlierPath } from '../lib/github.js';
 
 function project(t) {
   const root = mkdtempSync(join(tmpdir(), 'dizelint-past-'));
@@ -26,7 +27,7 @@ const outdated = result => JSON.parse(result.stdout).flatMap(r => r.issues.filte
 test('a changed wording is not a typo, a variable or an article', () => {
   assert.ok(reworded('Export image', 'Export'));
   assert.ok(reworded('Enable alerts', 'Disable alerts'));
-  assert.ok(reworded('Sign in', 'Sign on'));
+  assert.ok(reworded('Sign in', 'Sign up'));
   for (const [a, b] of [['Save changes', 'Save changes.'], ['Recieve mail', 'Receive mail'], ['Log in', 'Login'], ['Hi {name}', 'Hi {{ user }}'], ['%d files', '%1$d Files'], ['Create a list', 'Create list'], ['<b>Bold</b> text', 'bold text'], ["Don't", 'Don’t']])
     assert.ok(!reworded(a, b), a);
 });
@@ -43,6 +44,12 @@ test('finds translations of an earlier source text', t => {
   assert.match(p.cli('l', '--only', 'outdated', '--format', 'github').stdout, /::warning file=l\/en\.json,line=2,title=DizeLint::outdated \/a — still translated as "Delete account" in 2 languages: de, tr/);
   // Without the option nothing asks Git.
   assert.deepEqual(outdated(p.cli('l', '--format', 'json')), []);
+});
+test('a translation that was updated together with the source is fine', t => {
+  const p = project(t);
+  p.commit({ 'l/en.json': { a: 'One thing' }, 'l/tr.json': { a: 'Bir şey' }, 'l/de.json': { a: 'Ein Ding' } });
+  p.commit({ 'l/en.json': { a: 'Another thing' }, 'l/tr.json': { a: 'Başka bir şey' } });
+  assert.deepEqual(outdated(p.cli('l', '--outdated', '--format', 'json')).map(i => i[0]), ['l/de.json']);
 });
 test('accepted findings return when the source changes again', t => {
   const p = project(t);
@@ -111,11 +118,46 @@ test('explains what is missing', t => {
   assert.equal(cut.status, 2);
   assert.match(cut.stderr, /fetch-depth: 0/);
 });
-test('compares versions without Git', () => {
-  const [now, target] = readPair('{"a":"Close account","b":"Same","c":"New key","d":"Back"}', '{"a":"Sil","b":"Aynı","c":"Yeni","d":"Geri"}');
-  const older = text => readPair(text, '{}')[0];
-  const found = changedTexts(now, target, [now, older('{"a":"Close account","b":"Same","d":"Other"}'), null, older('{"a":"Delete account","b":"Same","d":"Back"}')]);
-  assert.deepEqual(found.map(({ path, before, at }) => [path[0], before, at]), [['a', 'Delete account', 2]]);
+test('common paraphrases are left out, small words with a meaning are not', () => {
+  for (const [a, b] of [['Which database do you want to use?', 'Which database would you like to use?'], ['Are you sure want to delete it?', 'Are you sure you want to delete it?'], ["Can't save", 'Could not save'], ['Sign in', 'Log in'], ['Open preferences', 'Open settings'], ['Please select a file', 'Choose the file'], ["It's ready", 'It is ready']])
+    assert.ok(!reworded(a, b), a);
+  for (const [a, b] of [['Can save', "Can't save"], ['Import to file', 'Import from file'], ['Delete events', 'Delete all events'], ['File was deleted', 'File will be deleted'], ['Sign in', 'Sign out'], ['Delete', 'Remove'], ['Delete all events?', 'Delete all events? This is permanent.'], ['Do you want to stop?', 'Do you not want to stop?'], ['The', 'A']])
+    assert.ok(reworded(a, b), a);
+});
+test('compares versions without Git', async () => {
+  const [now, target] = readPair('{"a":"Close account","b":"Same","c":"New key","d":"Back","e":"Third"}', '{"a":"Sil","b":"Aynı","c":"Yeni","d":"Geri","e":"Üç"}');
+  const older = text => readPair(text, '{}')[0], history = followSource(now);
+  history.add(now, 'v4');
+  history.add(older('{"a":"Close account","b":"Same","d":"Other","e":"Second"}'), 'v3');
+  history.add(older('{"a":"Delete account","b":"Same","d":"Back","e":"First"}'), 'v2');
+  history.add(older('{"b":"Same"}'), 'v1');
+  const items = suspects(now, target, history.changes);
+  assert.deepEqual(items.map(({ path, before, id }) => [path[0], before, id]), [['a', 'Delete account', 'v3'], ['e', 'Second', 'v4']]);
+  // "a" was translated again after v3, "e" stayed.
+  const then = { v4: '{"a":"Sil","e":"Üç"}', v3: '{"a":"Eski","e":"Üç"}' };
+  assert.deepEqual((await unchangedSince(items, ['v4', 'v3', 'v2', 'v1'], async id => then[id] ? readPair('{}', then[id])[1] : null)).map(item => item.path[0]), ['e']);
+});
+test('a few versions answer for many texts', async () => {
+  const ids = Array.from({ length: 64 }, (_, i) => 'v' + i), items = ids.map((id, i) => ({ id, path: ['k' + i], node: { value: 'x' } }));
+  // The translation dates from v40, so everything that changed later is outdated.
+  let loads = 0;
+  const load = async id => { loads++; return Number(id.slice(1)) <= 40 ? { items: new Map(items.map(item => [item.path[0], { value: 'x' }])) } : null; };
+  assert.equal((await unchangedSince(items, ids, load)).length, 41);
+  assert.ok(loads <= 8, String(loads));
+});
+test('follows a moved file on GitHub', async () => {
+  const commit = (sha, parent) => ({ sha, commit: { committer: { date: '2026-01-01T00:00:00Z' } }, parents: parent ? [{ sha: parent }] : [] });
+  const asked = [], get = async url => {
+    asked.push(url);
+    const at = new URL(url), path = at.searchParams.get('path');
+    const body = at.pathname.endsWith('/commits/b') ? { files: [{ filename: 'new/en.json', previous_filename: 'old/en.json' }] } : path === 'new/en.json' ? [commit('c', 'b'), commit('b', 'a')] : at.searchParams.get('sha') === 'a' ? [commit('a')] : [];
+    return { ok: true, json: async () => body };
+  };
+  assert.deepEqual((await changesOf({ owner: 'o', name: 'n', branch: 'main' }, 'new/en.json', get)).map(({ id, path }) => [id, path]), [['c', 'new/en.json'], ['b', 'new/en.json'], ['a', 'old/en.json']]);
+  assert.equal(asked.length, 3);
+  assert.equal(earlierPath('new/tr.json', 'new/en.json', 'old/en.json'), 'old/tr.json');
+  assert.equal(earlierPath('p/x/l/tr/a.json', 'p/x/l/en/a.json', 'l/en/a.json'), 'l/tr/a.json');
+  assert.equal(earlierPath('A.xcstrings', 'A.xcstrings', 'B/A.xcstrings'), 'B/A.xcstrings');
 });
 test('shows what differs', () => {
   assert.deepEqual(wordDiff('Export image', 'Export'), [[{ text: 'Export', changed: false }, { text: ' image', changed: true }], [{ text: 'Export', changed: false }]]);

@@ -6,7 +6,7 @@ Find outdated translations, broken variables and missing keys in JSON, JavaScrip
 
 For example, translating `{{city}}` as `{{şehir}}` breaks the connection to the application. Moving a percent sign from `{percent}%` to `%{percent}` is fine. DizeLint flags the first change and accepts the second.
 
-[![DizeLint showing the progress of two languages and proposing a variable correction](preview.png)](https://orxanmammadov.github.io/dizelint/)
+[![The start page of DizeLint with the three kinds of problems it finds](preview.png)](https://orxanmammadov.github.io/dizelint/)
 
 ## Find outdated translations
 
@@ -14,22 +14,22 @@ Someone rewords an English text, and every other language keeps the old meaning.
 
 ```text
 $ dizelint src/lang --only outdated
-DizeLint · outdated · 27 source texts changed after they were translated
+DizeLint · outdated · 25 source texts changed after they were translated
   src/lang/en.json:717  /clearAllEventsMsg  2026-04-20
     was  Are you sure want to delete all events?
     now  Are you sure you want to delete all events for all monitors? This permanently removes associated mes…
     11 languages: bar, bn, da-DK, de-CH, de-DE, fa, hu, id-ID, ko-KR, vls, zh-TW
 ```
 
-This is real output for [Uptime Kuma](https://github.com/louislam/uptime-kuma) from December 2026. In the browser, [open a GitHub project](#check-a-github-project), select a language and choose **Find outdated translations** to see both versions of the text with their differences.
+This is real output for [Uptime Kuma](https://github.com/louislam/uptime-kuma) from December 2026. In the browser, [open a GitHub project](#check-a-github-project), and choose **Find them** under **Outdated translations** to see both versions of the text with their differences.
 
-For each translation, DizeLint looks up when its line last changed, reads what the source said at that time and compares it with today. Changes to punctuation, case, variables, tags, articles or a single letter are left out. It cannot judge the meaning, so findings are warnings and some translations will still fit.
+For each translation, DizeLint looks up when its line last changed, reads what the source said at that time and compares it with today. Changes to punctuation, case, variables, tags, articles or a single letter are left out, and so are common English paraphrases such as “do you want to” and “would you like to”. DizeLint does not understand the meaning, so findings are warnings and some translations will still fit.
 
 - `--outdated` adds the check to the other rules, `--only outdated` runs it alone. It works for every file type except `.stringsdict` sentences.
 - `--since main` limits it to source texts that changed after that branch or commit.
 - To accept what still fits, save a report with `--format json` and pass it as [`--baseline`](#introduce-checks-to-a-project-with-existing-issues). A text returns when its source changes again.
 - A correction of the variables or a new line order can hide an older change. Renamed files are followed, renamed keys are not.
-- The page reads the latest 100 changes of the source file and shows how far back they go.
+- The page compares all languages with up to 1500 versions of the source file, also under earlier names, and shows how far back they go. In a project with more than 12 source files it takes the one on screen.
 
 In a pull request, the action names the languages that still have the old text. It only looks at source texts that the pull request changes. It needs the whole history:
 
@@ -38,7 +38,7 @@ In a pull request, the action names the languages that still have the old text. 
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: orxanmammadov/dizelint@v0.20.0
+      - uses: orxanmammadov/dizelint@v0.21.0
         with:
           directory: locales
           outdated: 'true'
@@ -48,9 +48,9 @@ In a pull request, the action names the languages that still have the old text. 
 
 ## Check a GitHub project
 
-Open the page, choose **GitHub project** and enter an address such as `github.com/owner/name`. DizeLint lists every language of the project with its progress and its broken texts, without a clone or an installation. For a very large project, add its language folder, as in `github.com/owner/name/tree/main/locales`.
+Open the page and enter an address such as `github.com/owner/name`. DizeLint lists every language of the project with its progress and its broken texts, without a clone or an installation. For a very large project, add its language folder, as in `github.com/owner/name/tree/main/locales`.
 
-**Show on GitHub** opens the line of a finding. **Report for the project** writes the broken translations as Markdown with a link to each line, for you to review and send. Ask someone who speaks the language, and read the contribution guide first. Many projects translate on Weblate or Crowdin and want corrections there.
+**Show on GitHub** opens the line of a finding. **Report to the project** writes the broken translations as Markdown with a link to each line, for you to review and send. Ask someone who speaks the language, and read the contribution guide first. Many projects translate on Weblate or Crowdin and want corrections there.
 
 This works for public projects only and is the only part of the page that uses the network. It asks GitHub for file names, texts and earlier versions of the project. Your own files are not sent. GitHub allows 60 requests per hour without signing in, and opening a project takes two or more. Add `#owner/name` to the address of the page to open a project directly.
 
@@ -58,17 +58,17 @@ For example, [open the translations of NewPipe](https://orxanmammadov.github.io/
 
 ## Try it offline
 
-Download [index.html](index.html), save it locally and open it in a recent browser. The sample has a finished Azerbaijani translation and a Turkish one with five intentional findings. Switch to English with **EN**. Try **Apply suggestion**, then **Undo**.
+Download [index.html](index.html), save it locally and open it in a recent browser. Choose **Open an example** for a small app with a finished Azerbaijani translation and a Turkish one with five intentional problems. Each problem says what is wrong and what people see. Correct the text, **Save**, and **Undo** if you change your mind.
 
 ### See every language at once
 
-Choose **Open folder**, or drop a folder or several files on the page. DizeLint pairs them by name, as described in [Check a whole folder](#check-a-whole-folder), and shows a card for each language. The percentage is the share of source messages that have a translation without errors that differs from the source, apart from names and short labels. It does not judge the wording.
+Choose **Open a folder**, or drop a folder or several files on the page. DizeLint pairs them by name, as described in [Check a whole folder](#check-a-whole-folder), and shows a card for each language. The percentage is the share of source messages that have a translation without errors that differs from the source, apart from names and short labels. It does not judge the wording.
 
-Select a card to review that language. A dot marks changes that you have not downloaded. Files that a language lacks are listed as new, so you can write and download them. Undo works separately for each file. **Report** covers all languages and can serve as a CLI baseline when the paths match. **Scan the code** compares an opened folder or GitHub project with its code. It lists keys that no source has and can remove unused extra keys in all languages. Every supported file type opens on the page. Edits keep the layout, quotes and comments of the file. A value that is code, or shared by several keys, has to be changed by hand, and so does a key that shares its line or value in a way that would change another one. **Apply all suggestions** corrects the variables of every language at once, and Undo takes that back. When several files changed, they are downloaded as one ZIP file with their folders.
+Select a card to review that language. A dot marks changes that you have not downloaded. Files that a language lacks are listed as new, so you can write and download them. Undo works separately for each file. **Options** saves the findings of all languages as JSON, which can serve as a CLI baseline when the paths match. **Scan the code** compares an opened folder or GitHub project with its code. It lists keys that no source has and can remove unused extra keys in all languages. Every supported file type opens on the page. Edits keep the layout, quotes and comments of the file. A value that is code, or shared by several keys, has to be changed by hand, and so does a key that shares its line or value in a way that would change another one. **Apply all suggestions** corrects the variables of every language at once, and Undo takes that back. When several files changed, they are downloaded as one ZIP file with their folders.
 
 ### Compare two files
 
-Drop a reference file on **Source** and another on **Translation**, or use the pencil buttons to paste text. Review each finding. **Download translation** saves the current target as a new file. **Report** exports the findings, including possible replacement strings. Check reports for private content before sharing them.
+Choose **Compare two files** and select them, or paste their contents. **Download corrected file** saves the changed translation as a new file. **Options** exports the findings, including possible replacement strings. Check that file for private content before sharing it.
 
 Files stay in memory. The page includes its fonts and scripts, uses the network only when you open a GitHub project, and has a 5 MB per-file limit. Close the tab to discard edits. The editor keeps up to twelve undo steps.
 
@@ -88,7 +88,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: orxanmammadov/dizelint@v0.20.0
+      - uses: orxanmammadov/dizelint@v0.21.0
         with:
           source: locales/en.json
           targets: |

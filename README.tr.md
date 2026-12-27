@@ -12,11 +12,11 @@ DizeLint, bir uygulamanın kaynak dil dosyasını (JSON, JavaScript, TypeScript,
 dizelint locales --only outdated
 ```
 
-Tarayıcıda bir GitHub projesi aç, dili seç ve **Eskimiş çevirileri bul** düğmesine bas. Pull request'lerde Action'a `outdated: 'true'`, `actions/checkout` adımına `fetch-depth: 0` ekle. Araç anlamı değerlendiremez, bu yüzden sonuçlar uyarıdır.
+Tarayıcıda bir GitHub projesi aç ve **Eskimişleri bul** düğmesine bas. Bütün diller, asıl dosyanın tüm geçmişiyle karşılaştırılır. Pull request'lerde Action'a `outdated: 'true'`, `actions/checkout` adımına `fetch-depth: 0` ekle. Araç anlamı değerlendiremez, bu yüzden sonuçlar uyarıdır.
 
 ## GitHub projesi denetleme
 
-Sayfada **GitHub projesi** düğmesine bas ve `github.com/sahip/ad` gibi bir adres gir. Projenin bütün dilleri, tamamlanma yüzdeleri ve bozuk metinleri görünür. İndirme veya kurulum gerekmez. **GitHub’da göster** hatalı satırı açar. **Projeye rapor**, bozuk çevirileri satır bağlantılarıyla İngilizce bir metin olarak hazırlar. Göndermeden önce metni kontrol et ve projenin katkı rehberini oku.
+Sayfaya `github.com/sahip/ad` gibi bir adres gir. Projenin bütün dilleri, tamamlanma yüzdeleri ve bozuk metinleri görünür. İndirme veya kurulum gerekmez. **GitHub’da göster** hatalı satırı açar. **Projeye bildir**, bozuk çevirileri satır bağlantılarıyla İngilizce bir metin olarak hazırlar. Göndermeden önce metni kontrol et ve projenin katkı rehberini oku.
 
 Yalnızca herkese açık projeler açılır. Sayfanın interneti kullanan tek bölümü budur, kendi dosyaların gönderilmez. GitHub oturum açmadan saatte 60 isteğe izin verir.
 
@@ -24,10 +24,10 @@ Yalnızca herkese açık projeler açılır. Sayfanın interneti kullanan tek b�
 
 ## Kurulum gerektirmeyen deneme
 
-1. `index.html` dosyasını bilgisayarına indirip tarayıcıda aç. Örnekteki Türkçe çeviride bilerek bırakılmış beş bulgu var.
-2. **Öneriyi uygula** düğmesine bas. **Geri al** ile önceki hâle dönebilirsin.
+1. `index.html` dosyasını bilgisayarına indirip tarayıcıda aç ve **Hazır örneği aç** düğmesine bas. Örnekteki Türkçe çeviride bilerek bırakılmış beş sorun var.
+2. Metni düzeltip **Kaydet** düğmesine bas. **Geri al** ile önceki hâle dönebilirsin.
 3. **Klasör aç** düğmesine bas veya klasörü sayfaya bırak. Her dil için tamamlanma yüzdesi ve hata sayısı görünür. Bir dile tıklayıp düzeltmeye başla.
-4. Yalnızca iki dosyayı karşılaştırmak için onları **Kaynak** ve **Çeviri** alanlarına bırak. Kalem simgesiyle metni doğrudan yapıştırabilirsin.
+4. Yalnızca iki dosyan varsa **İki dosyayı karşılaştır** düğmesine bas. Dosyaları seç veya içeriklerini yapıştır.
 5. Bulguları gözden geçir. **Çeviriyi indir** değişikliklerini yeni bir dosyaya kaydeder. **Rapor** tüm bulguları JSON olarak indirir. Rapor önerilen metinleri de içerir.
 
 Dosyalar cihazında kalır. Sekmeyi kapatmadan önce değişikliklerini indir. Tarayıcı sürümü dosya başına 5 MB kabul eder. Büyük dosyalar için komut satırını kullan.

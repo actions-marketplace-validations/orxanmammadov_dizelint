@@ -5,35 +5,54 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; font-src data:; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src https://api.github.com https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
 <title>DizeLint · Translation checker</title>
-<meta name="description" content="Check translations for missing keys, broken placeholders and ICU plural errors. Try a sample or open your own files locally in the browser.">
+<meta name="description" content="Find broken, missing and outdated translations in an app. Open a public GitHub project or your own files in the browser.">
 <meta property="og:title" content="DizeLint · Translation checker">
-<meta property="og:description" content="Find missing translations and broken variables before release. Try the built-in sample, then check your own files on your device.">
+<meta property="og:description" content="Find broken, missing and outdated translations before your users do. Open a public GitHub project or your own files in the browser.">
 <meta property="og:image" content="https://orxanmammadov.github.io/dizelint/preview.png">
 <style>/*STYLE*/</style>
 </head>
 <body>
 <header>
-  <div class="brand">Dize<span>Lint</span></div>
-  <div class="spacer"></div><span class="privacy" id="privacy"></span>
-  <button class="quiet" id="help"></button><button class="quiet" id="lang"></button>
+  <button class="brand" id="home">Dize<span>Lint</span></button>
+  <div class="spacer"></div><button class="quiet" id="help"></button><button class="quiet" id="lang"></button>
 </header>
-<main>
+<input type="file" id="folderInput" webkitdirectory multiple hidden>
+<main id="start">
+  <section class="hero">
+    <h1 id="startTitle"></h1>
+    <p id="startText" class="lead"></p>
+    <form id="openForm">
+      <label class="label" for="address" id="addressLabel"></label>
+      <div class="open-row"><input id="address" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github.com/owner/name"><button class="primary" id="go"></button></div>
+      <p role="alert" id="openError"></p>
+      <div class="tries" id="tries"></div>
+    </form>
+    <div class="own"><p id="ownText"></p><div class="row"><button class="border" id="folder"></button><button class="border" id="two"></button></div></div>
+    <button id="resume" class="border" hidden></button>
+  </section>
+  <section class="shows" aria-labelledby="showsTitle">
+    <div class="shows-head"><h2 id="showsTitle"></h2><button class="border" id="example"></button></div>
+    <div id="shows"></div>
+  </section>
+  <section class="facts" id="facts"></section>
+</main>
+<main id="workspace" hidden>
   <div class="row head">
-    <h1 id="title"></h1><span id="sample" class="badge"></span><a id="repository" target="_blank" rel="noopener noreferrer" hidden></a>
-    <div class="spacer"></div><button id="reset" class="quiet"></button>
-    <button class="border" id="github"></button><button class="border" id="folder"></button><input type="file" id="folderInput" webkitdirectory multiple hidden>
-    <button class="border" id="tell" hidden></button><button class="border" id="report"></button><button class="primary" id="download"></button>
+    <h1 id="title"></h1><a id="repository" target="_blank" rel="noopener noreferrer" hidden></a>
+    <div class="spacer"></div>
+    <button class="quiet" id="another"></button><button class="quiet" id="more"></button><button class="border" id="tell" hidden></button><button class="primary" id="download"></button>
   </div>
+  <p id="sample" hidden></p>
   <div class="desk">
     <section id="languages" aria-labelledby="languagesTitle" hidden>
-      <div class="row"><h2 id="languagesTitle"></h2><span class="count" id="languagesCount"></span>
-        <label class="format" id="sourceLanguage"><span id="sourceLabel"></span><select id="sourceSelect"></select></label></div>
+      <div class="row"><h2 id="languagesTitle"></h2><span class="count" id="languagesCount"></span></div>
+      <label class="format" id="sourceLanguage"><span id="sourceLabel"></span><select id="sourceSelect"></select></label>
       <div id="cards"></div>
       <div id="past" hidden></div>
       <div id="code" hidden></div>
     </section>
     <div class="work">
-      <section class="inputs">
+      <section class="inputs" id="inputs">
         <div class="file" id="source"></div><span class="arrow" id="flow"></span><div class="file" id="target"></div>
       </section>
       <select id="fileSelect"></select>
@@ -48,12 +67,12 @@
       </section>
     </div>
   </div>
-  <footer class="row">
-    <span id="note"></span><div class="spacer"></div>
-    <a class="quiet" href="https://github.com/orxanmammadov/dizelint" target="_blank" rel="noreferrer">GitHub</a>
-    <button id="licenses" class="quiet"></button>
-  </footer>
 </main>
+<footer class="row">
+  <span id="privacy"></span><div class="spacer"></div>
+  <a class="quiet" href="https://github.com/orxanmammadov/dizelint" target="_blank" rel="noreferrer" id="projectLink"></a>
+  <button id="licenses" class="quiet"></button>
+</footer>
 <dialog id="modal"><div class="row"><h2 id="modalTitle"></h2><div class="spacer"></div><button class="square" id="close"></button></div><div id="body"></div></dialog>
 <div id="toast" role="status"></div>
 <template id="credits"><pre><!--LICENSES--></pre></template>

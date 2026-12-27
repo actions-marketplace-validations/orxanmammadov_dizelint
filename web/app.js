@@ -1,9 +1,9 @@
 import { check, countMessages, emptyCatalog, formatOf, holdsCatalog, localeOf, readPair, rules, syntaxes } from '../lib/check.js';
 import { applySuggestion, ManualEdit, pluralOutline, removeExtra, write } from '../lib/write.js';
-import { simpleTokens } from '../lib/tokens.js';
+import { simpleTokens, usesIcu } from '../lib/tokens.js';
 import { absentFile, isCatalogPath, isStringCatalog, languagesIn, pairCatalogs, progress } from '../lib/pairs.js';
-import { changedTexts, outdated, wordDiff } from '../lib/outdated.js';
-import { changesOf, describeProblems, fileAt, GitHubError, linkTo, openRepository, parseRepository } from '../lib/github.js';
+import { followSource, outdated, suspects, unchangedSince, wordDiff } from '../lib/outdated.js';
+import { changesOf, describeProblems, earlierPath, fileAt, GitHubError, linkTo, openRepository, parseRepository } from '../lib/github.js';
 import { catalogPairs } from '../lib/xcstrings.js';
 import { decode, encode } from '../lib/encoding.js';
 import { fixAll } from '../lib/fix.js';
@@ -21,7 +21,8 @@ import az from '../examples/az.json';
 const $ = id => document.getElementById(id);
 const html = (id, content) => { $(id).innerHTML = content; };
 const esc = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-let lang = location.protocol === 'file:' || /^tr(?:-|$)/i.test(navigator.language) ? 0 : 1;
+const stored = value => { try { return value === undefined ? localStorage.getItem('dizelint-language') : localStorage.setItem('dizelint-language', value); } catch { /* storage is off */ } };
+let lang = Number(stored() ?? (/^tr(?:-|$)/i.test(navigator.language) ? 0 : 1)) ? 1 : 0;
 const t = key => messages[lang][key];
 const entry = (name, text, absent = false, encoding = 'utf-8') => ({ name, text, saved: text, undone: [], absent, encoding });
 function samples() {
@@ -44,13 +45,16 @@ function typeOf(text, name) {
   if (/^(?!\s)[^\n]+:(?:\s|$)/m.test(text)) return formatOf(name) === 'yaml' ? extension(name) : '.yml';
   return extension(name);
 }
+// The page starts with an introduction. "working" shows the files.
+let working = false;
 let result, data, active, filtered, sample = true, syntax = 'auto', timer, run = 0;
 const changedFiles = () => [...new Set(pairs.map(pair => pair.target))].filter(file => file.text !== file.saved);
 const dirty = () => changedFiles().length > 0;
 const suggested = pair => pair.result.issues.filter(issue => issue.suggestion !== undefined).length;
 // Broken texts matter more than the ones nobody translated yet.
-const isBroken = issue => issue.severity === 'error' && issue.code !== 'missing';
-const rank = issue => isBroken(issue) ? 0 : issue.code === 'missing' ? 1 : 2;
+const isMissing = issue => ['missing', 'blank'].includes(issue.code);
+const isBroken = issue => issue.severity === 'error' && !isMissing(issue);
+const rank = issue => isBroken(issue) ? 0 : isMissing(issue) ? 1 : 2;
 const wait = () => new Promise(resolve => setTimeout(resolve));
 const name = issue => issue.path.length === 1 ? String(issue.path[0]) || '""' : issue.path.map(k => String(k).replaceAll('\\','\\\\').replaceAll('.', '\\.')).join('.') || '""';
 const plain = node => !node?.items || node.type === 'composed' ? node?.value : node.type === 'array' ? [...node.items.values()].map(plain)
@@ -141,8 +145,10 @@ function show(list) {
   pairs = list;
   files = pairs.find(pair => pair.error || pair.result.issues.some(isBroken)) ?? pairs.find(pair => pair.result.issues.length) ?? pairs[0];
   sample = false;
+  working = true;
   resetFilters();
   render();
+  scrollTo(0, 0);
 }
 
 // A string catalog has all languages of an app in one file.
@@ -223,6 +229,9 @@ async function openMany(found, language, repository) {
     const used = paths.filter(path => formatOf(path) !== 'js' || holds.get(path));
     folder = { found, source, languages: languagesIn(used), repository };
     show(list);
+    if (repository) $('repository').hidden = false;
+    // The address of the page then leads back to this project.
+    try { history.replaceState(null, '', repository ? '#' + repository.owner + '/' + repository.name + (repository.folder ? '/tree/' + repository.branch + '/' + repository.folder : '') : location.pathname + location.search); } catch { /* not allowed here */ }
     toast('');
     return true;
   } catch (error) { toast(error instanceof GitHubError ? explain(error) : error.message); }
@@ -254,25 +263,75 @@ async function openGitHub(address) {
   } catch (error) { toast(error instanceof GitHubError ? explain(error) : error.message); return false; }
 }
 
-function askGitHub() {
-  open(t('github'), '<p>' + t('github_about') + '</p><label class="label" for="address">' + t('github_label') + '</label>' +
-    '<input class="address" id="address" type="text" autocomplete="off" spellcheck="false" placeholder="owner/name">' +
-    '<div class="row examples">' + ['TeamNewPipe/NewPipe', 'KevinVandy/material-react-table', 'element-plus/element-plus'].map(name =>
-      '<button class="border" data-name="' + name + '">' + name + '</button>').join('') + '</div>' +
-    '<p role="alert" id="invalid"></p><div class="row"><div class="spacer"></div><button class="primary" id="go">' + t('github_go') + '</button></div>');
-  const go = async () => {
-    $('go').disabled = true;
-    $('invalid').textContent = t('checking') + '…';
-    const opened = await openGitHub($('address').value);
-    // The dialog may have been closed or replaced meanwhile.
-    if (!$('go')) return;
-    if (opened) $('modal').close();
-    else { $('invalid').textContent = $('toast').textContent; $('go').disabled = false; }
+const examples = ['excalidraw/excalidraw', 'louislam/uptime-kuma', 'TeamNewPipe/NewPipe'];
+async function openAddress(address) {
+  $('address').value = address;
+  $('go').disabled = true;
+  $('openError').textContent = '';
+  const opened = await openGitHub(address);
+  $('go').disabled = false;
+  if (opened) return;
+  $('openError').textContent = $('toast').textContent;
+  toast('');
+}
+
+function openExample() {
+  if (dirty() && !confirm(t('discard'))) return;
+  run++;
+  pairs = samples(); files = pairs[0]; folder = null; syntax = 'auto';
+  working = true;
+  sample = true;
+  resetFilters();
+  render();
+  scrollTo(0, 0);
+}
+
+// Two files, or two texts from the clipboard.
+function askTwo(first) {
+  const slots = { source: null, target: first ?? null };
+  open(t('two'), '<p>' + t('twoText') + '</p>' + ['source', 'target'].map(side => '<div class="slot" id="slot-' + side + '"><div class="row"><label class="label" for="text-' + side + '">' + t(side) + '</label><span class="soft" id="name-' + side + '"></span><div class="spacer"></div>' +
+    '<button class="border" id="pick-' + side + '">' + t('change') + '</button><input type="file" hidden id="input-' + side + '"></div><textarea id="text-' + side + '" spellcheck="false" placeholder="' + t('orPaste') + '"></textarea></div>').join('') +
+    '<p role="alert" id="invalid"></p><div class="row"><div class="spacer"></div><button class="primary" id="compare">' + t('compare') + '</button></div>');
+  async function take(side, file) {
+    if (!file) return;
+    if (isStringCatalog(file.name)) { if (await openMany(new Map([[file.name, file]]))) $('modal').close(); else $('invalid').textContent = $('toast').textContent; return; }
+    try {
+      if (file.size > sizeLimit(file.name)) throw new Error(t('limit'));
+      if (!isCatalogPath(file.name) && !/\.xml$/i.test(file.name)) throw new Error(t('fileTypes'));
+      const { text, encoding } = decode(await file.arrayBuffer(), formatOf(file.name));
+      slots[side] = { name: file.name, encoding };
+      $('text-' + side).value = text;
+      // A text area changes line breaks, so keep the file as it was.
+      slots[side].text = text; slots[side].shown = $('text-' + side).value;
+      $('name-' + side).textContent = file.name;
+      $('invalid').textContent = '';
+    } catch (error) { $('invalid').textContent = error.message; }
+  }
+  for (const side of ['source', 'target']) {
+    $('pick-' + side).onclick = () => $('input-' + side).click();
+    $('input-' + side).onchange = event => take(side, event.target.files[0]);
+    $('slot-' + side).ondrop = event => { event.preventDefault(); event.stopPropagation(); take(side, event.dataTransfer.files[0]); };
+  }
+  if (first) take('target', first);
+  $('compare').onclick = () => {
+    let side;
+    try {
+      const pair = {};
+      for (side of ['source', 'target']) {
+        const typed = $('text-' + side).value, slot = slots[side]?.text !== undefined ? slots[side] : null;
+        if (!typed.trim()) { $('text-' + side).focus(); throw new Error(t('twoEmpty')); }
+        const name = slot?.name ?? side + typeOf(typed, 'x.json'), text = slot && slot.shown === typed ? slot.text : typed;
+        readPair(blank(name), text, { format: formatOf(name) });
+        pair[side] = entry(name, text, false, slot?.encoding);
+      }
+      if (dirty() && !confirm(t('discard'))) return;
+      run++;
+      analyse(pair);
+      folder = null;
+      $('modal').close();
+      show([pair]);
+    } catch (error) { $('invalid').textContent = (error.line ? t(side) + ' · ' + t('validate') + ' ' : '') + error.message; }
   };
-  $('go').onclick = go;
-  $('address').onkeydown = event => { if (event.key === 'Enter') go(); };
-  for (const example of document.querySelectorAll('.examples button')) example.onclick = () => { $('address').value = example.dataset.name; go(); };
-  $('address').focus();
 }
 
 function tellMaintainers() {
@@ -336,13 +395,14 @@ function renderLanguages() {
   if ($('languages').hidden) return;
   const groups = new Map();
   for (const pair of pairs) {
-    if (!groups.has(pair.locale)) groups.set(pair.locale, { ready: 0, checked: 0, broken: 0, missing: 0, copies: 0, unreadable: false, changed: false });
+    if (!groups.has(pair.locale)) groups.set(pair.locale, { ready: 0, checked: 0, broken: 0, missing: 0, copies: 0, old: 0, unreadable: false, changed: false });
     const group = groups.get(pair.locale), { ready, checked } = progress(pair.result);
     if (!pair.error) group.ready += ready;
     group.checked += checked;
     group.broken += pair.result.issues.filter(isBroken).length;
-    group.missing += pair.result.issues.filter(i => i.code === 'missing').length;
+    group.missing += pair.result.issues.filter(isMissing).length;
     group.copies += pair.result.issues.filter(i => i.code === 'untranslated').length;
+    group.old += pair.result.issues.filter(i => i.code === 'outdated').length;
     group.unreadable ||= !!pair.error;
     group.changed ||= pair.target.text !== pair.target.saved;
   }
@@ -362,8 +422,8 @@ function renderLanguages() {
     '" data-code="' + esc(card.code) + '" aria-pressed="' + (card.code === files.locale) + '">' +
     '<span class="card-top"><strong>' + esc(card.name) + '</strong>' + (card.changed ? '<i title="' + t('changed') + '" aria-label="' + t('changed') + '"></i>' : '') +
     '<b>' + card.percent + '%</b></span><span class="bar-track"><span style="width:' + card.percent + '%"></span></span>' +
-    '<small>' + esc(card.code) + ' · ' + (card.unreadable ? t('unreadable') : card.broken || card.missing ?
-      [card.broken && '<b class="broken">' + card.broken + ' ' + t('broken') + '</b>', card.missing && card.missing + ' ' + t('missingShort')].filter(Boolean).join(' · ') : card.copies ? card.copies + ' ' + t('copies') : t('ready')) + '</small></button>').join(''));
+    '<small>' + esc(card.code) + ' · ' + (card.unreadable ? t('unreadable') : card.broken || card.missing || card.old ?
+      [card.broken && '<b class="broken">' + card.broken + ' ' + t('broken') + '</b>', card.missing && card.missing + ' ' + t('missingShort'), card.old && card.old + ' ' + t('oldShort')].filter(Boolean).join(' · ') : card.copies ? card.copies + ' ' + t('copies') : t('ready')) + '</small></button>').join(''));
   const own = pairs.filter(pair => pair.locale === files.locale);
   $('fileSelect').hidden = own.length < 2;
   $('fileSelect').setAttribute('aria-label', t('file'));
@@ -376,7 +436,7 @@ function renderLanguages() {
   $('fileSelect').value = pairs.indexOf(files);
   $('sourceLanguage').hidden = !folder;
   if (folder) {
-    $('sourceLabel').textContent = t('source');
+    $('sourceLabel').textContent = t('sourceLanguage');
     html('sourceSelect', folder.languages.map(code => '<option value="' + esc(code) + '">' + esc(languageName(code)) + '</option>').join(''));
     $('sourceSelect').value = folder.source;
   }
@@ -460,26 +520,49 @@ function resetFilters() {
   $('list').scrollTop = 0;
 }
 
+// What the page finds, shown with texts instead of words about texts.
+function renderStart() {
+  for (const id of ['startTitle', 'startText', 'addressLabel', 'go', 'ownText', 'folder', 'two', 'showsTitle', 'example']) $(id).textContent = t(id);
+  html('tries', '<span>' + t('tryOne') + '</span>' + examples.map(name => '<button type="button" class="link" data-name="' + name + '">' + name + '</button>').join(''));
+  for (const example of $('tries').querySelectorAll('button')) example.onclick = () => openAddress(example.dataset.name);
+  const texts = {
+    broken: ['Your flight to <mark class="source">{city}</mark> is confirmed.', '<mark class="target">{şehir}</mark> uçuşun onaylandı.'],
+    old: ['Delete all events? <mark class="source">This is permanent.</mark>', 'Tüm olaylar silinsin mi?'],
+    gone: ['Download receipt', '<em>' + t('nothingThere') + '</em>']
+  };
+  html('shows', Object.entries(texts).map(([kind, [from, to]]) => '<article><h3>' + t('show_' + kind) + '</h3><dl><dt>' + t('english') + '</dt><dd>' + from + '</dd><dt>' + t('turkish') + '</dt><dd>' + to + '</dd></dl><p>' + t('show_' + kind + '_text') + '</p></article>').join(''));
+  html('facts', ['formats', 'local', 'ci'].map(key => '<div><h3>' + t('fact_' + key) + '</h3><p>' + t('fact_' + key + '_text') + '</p></div>').join(''));
+  $('resume').hidden = sample && !dirty();
+  $('resume').textContent = t('resume');
+}
+
 function render() {
   document.documentElement.lang = lang ? 'en' : 'tr';
-  document.title = 'DizeLint · ' + t('title');
-  for (const id of ['title', 'sample', 'heading', 'note']) $(id).textContent = t(id);
-  $('sample').hidden = !sample;
-  $('reset').hidden = sample && !dirty();
-  $('lang').innerHTML = (lang ? 'TR' : 'EN');
-  $('lang').title = lang ? 'Türkçe' : 'English';
-  for (const [id, symbol] of Object.entries({ reset: '', help: '', privacy: '', github: '', folder: '', report: '', download: '' })) {
-    html(id, (symbol ? icon(symbol) : '') + t(id));
-  }
+  for (const id of ['help', 'privacy', 'heading', 'another', 'more', 'projectLink']) $(id).textContent = t(id);
+  $('home').title = t('home');
+  $('lang').textContent = lang ? 'Türkçe' : 'English';
   $('licenses').textContent = 'DizeLint ' + VERSION + ' · ' + t('licenses');
   button('close', 'close', t('close'));
+  $('start').hidden = working;
+  $('workspace').hidden = !working;
+  document.body.classList.toggle('working', working);
+  renderStart();
+  const repository = folder?.repository;
+  const title = sample ? t('sampleTitle') : repository ? '' : folder ? files.target.name.split('/')[0] : t('twoTitle');
+  $('title').textContent = title;
+  $('title').hidden = !title;
+  document.title = working ? (repository ? repository.owner + '/' + repository.name : title) + ' · DizeLint' : 'DizeLint · ' + t('startTitle');
+  if (!working) return;
+  $('sample').hidden = !sample;
+  $('sample').textContent = t('sample');
+  $('inputs').hidden = sample || !!folder;
   html('flow', icon('arrow', 20));
-  reset.setAttribute('aria-label',t('reset'));
-  reset.title=t('reset');
   for (const side of ['source','target']) fileBox(side);
   if (!files.result) pairs.forEach(analyse);
   const waiting = changedFiles().length, suggestions = pairs.reduce((sum, pair) => sum + suggested(pair), 0);
-  if (waiting > 1) html('download', t('downloadAll') + ' (' + waiting + ')');
+  $('download').textContent = waiting > 1 ? t('downloadAll') + ' (' + waiting + ')' : t('download');
+  $('download').disabled = !waiting;
+  $('download').title = waiting ? '' : t('downloadNothing');
   renderLanguages();
   result = files.result;
   if (!files.error) {
@@ -487,19 +570,15 @@ function render() {
     data = { source, target };
   }
   const errors = result.issues.filter(isBroken).length;
-  const absent = result.issues.filter(i => i.code === 'missing').length;
+  const absent = result.issues.filter(isMissing).length;
   const warns = result.issues.length - errors - absent;
-  html('summary', '<span>' + result.checked + ' ' + t('keys') + '</span>' +
-    '<span class="stat err">' + errors + ' ' + t('broken') + '</span>' +
-    '<span class="stat miss">' + absent + ' ' + t('missingShort') + '</span>' +
-    '<span class="stat warn">' + warns + ' ' + (warns === 1 && lang ? 'warning' : t('warnings')) + '</span>' +
-    '<div class="spacer"></div>' + (suggestions > 1 ? '<button id="applyAll" class="border">' + t('applyAll') + ' (' + suggestions + ')</button>' : '') + '<button id="undo" class="quiet" ' + (undoable() ? '' : 'disabled') + '>' + t('undo') + '</button>' +
-    '<label class="format"><span>' + t('format') + '</span><select id="syntax" aria-label="' + t('format') + '">' +
-    syntaxes.map(s => '<option value="' + s + '">' + ({ icu: 'ICU', laravel: 'Laravel' }[s] ?? t(s)) + '</option>').join('') + '</select></label>');
-  $('syntax').value = syntax;
-  $('syntax').onchange = e => { syntax = e.target.value; resetFilters(); analyseAll(pairs).then(done => done && render()); };
+  html('summary', '<strong>' + esc(targetName()) + '</strong><span>' + result.checked + ' ' + t('keys') + '</span>' +
+    (errors ? '<span class="stat err">' + errors + ' ' + t('broken') + '</span>' : '') +
+    (absent ? '<span class="stat miss">' + absent + ' ' + t('missingShort') + '</span>' : '') +
+    (warns ? '<span class="stat warn">' + warns + ' ' + t('warnings') + '</span>' : '') +
+    '<div class="spacer"></div>' + (undoable() ? '<button id="undo" class="quiet">' + t('undo') + '</button>' : '') + (suggestions > 1 ? '<button id="applyAll" class="border">' + t('applyAll') + ' (' + suggestions + ')</button>' : ''));
   if (suggestions > 1) $('applyAll').onclick = applyAll;
-  $('undo').onclick = undo;
+  if (undoable()) $('undo').onclick = undo;
   const filter = $('filter').value;
   const available = new Set(result.issues.map(i => i.code));
   html('filter', ['all', ...rules.filter(r => available.has(r))].map(code =>
@@ -511,6 +590,9 @@ function render() {
   refresh();
 }
 
+const targetLocale = () => files.locale ?? localeOf(files.target.name);
+const targetName = () => targetLocale() ? languageName(targetLocale()) : t('target');
+
 function refresh() {
   const query = $('search').value.trim().toLowerCase();
   const by = $('filter').value;
@@ -521,8 +603,13 @@ function refresh() {
   $('count').textContent = filtered.length;
   html('list', filtered.map((issue, i) =>
     '<button class="item ' + issue.code + '" data-index="' + i + '" aria-pressed="' + (id(issue) === active) + '">' +
-    '<code>' + esc(name(issue)) + '</code><small>' + t(issue.code) + '</small></button>').join('') || '<p>' + (files.error ? t('unreadable') : result.issues.length ? t('nothing') : t('done')) + '</p>');
+    '<span class="text" dir="auto">' + esc(snippet(issue)) + '</span><small><b>' + t(issue.code) + '</b> <code>' + esc(name(issue)) + '</code></small></button>').join('') || '<p>' + (files.error ? t('unreadable') : result.issues.length ? t('nothing') : t('done')) + '</p>');
   detail();
+}
+
+function snippet(issue) {
+  const text = from('source', issue) ?? from('target', issue);
+  return text === undefined ? name(issue) : display(text).replace(/\s+/g, ' ').slice(0, 140) || name(issue);
 }
 
 function select(index) {
@@ -622,72 +709,91 @@ async function scanCode() {
   } catch (error) { toast(error instanceof GitHubError ? explain(error) : error.message); }
 }
 
-// Compare the source with its earlier versions to find translations that nobody updated.
+// Compare the source with its earlier versions to find translations that nobody updated, in every language.
 async function readPast() {
-  const pair = files, own = folder, { repository } = own, options = optionsFor(pair);
+  const own = folder, { repository } = own;
+  const all = [...new Set(pairs.map(pair => pair.source))];
+  // Every source file takes requests from the small number that GitHub allows.
+  const sources = all.length > 12 ? [files.source] : all;
   try {
     toast(t('checking') + '…');
-    // All languages share the versions of their source.
-    own.versions ??= new Map();
-    if (!own.versions.has(pair.source.name)) {
-      const list = await changesOf(repository, pair.source.name), versions = [];
-      const file = blank(pair.source.name);
-      await prepare(list.map((change, i) => async () => {
-        const data = await fileAt(repository, change.id, pair.source.name);
-        let tree = null;
-        try { if (data) tree = readPair(decode(data, options.format).text, file, { ...options, locale: undefined })[0]; } catch { /* unreadable at that time */ }
-        versions[i] = { ...change, tree };
-      }), repository);
-      own.versions.set(pair.source.name, versions);
+    const works = [];
+    for (const source of sources) {
+      const own = pairs.filter(pair => pair.source === source && !pair.error && !pair.target.absent), options = optionsFor(own[0] ?? { source, target: source });
+      if (own.length) works.push({ source, own, options, versions: await changesOf(repository, source.name), tree: readPair(source.saved, blank(source.name), { ...options, locale: undefined })[0] });
     }
-    const versions = own.versions.get(pair.source.name);
-    const [source] = readPair(pair.source.saved, blank(pair.source.name), options), [, target] = readPair(pair.source.saved, pair.target.saved, options);
-    // Versions that cannot be read are skipped, their neighbours decide.
-    const readable = versions.filter(version => version.tree);
-    const found = changedTexts(source, target, readable.map(version => version.tree)), then = new Map();
-    await prepare([...new Set(found.map(item => readable[item.at].id))].map(id => async () => {
-      const data = await fileAt(repository, id, pair.target.name);
-      try { if (data) then.set(id, readPair(pair.source.saved, decode(data, options.format).text, options)[1]); } catch { /* unreadable at that time */ }
+    // Versions arrive in any order, but have to be read from new to old.
+    await prepare(works.flatMap(work => {
+      const { source, options, versions } = work, waiting = new Map(), order = work.order = [];
+      let next = 0;
+      work.history = followSource(work.tree);
+      return versions.map(({ id, path }, i) => async () => {
+        const data = await fileAt(repository, id, path);
+        let tree = null;
+        try { if (data) tree = readPair(decode(data, options.format).text, blank(source.name), { ...options, locale: undefined })[0]; } catch { /* unreadable at that time */ }
+        waiting.set(i, tree);
+        for (; waiting.has(next); next++) {
+          const ready = waiting.get(next);
+          waiting.delete(next);
+          if (!ready) continue;
+          order.push(versions[next].id);
+          work.history.add(ready, versions[next].id);
+        }
+      });
     }), repository);
+    const shared = new Map();
+    await prepare(works.flatMap(({ source, own, versions, order, tree, history: { changes } }) => own.map(pair => async () => {
+      const options = optionsFor(pair), [, target] = readPair(source.saved, pair.target.saved, options);
+      const found = suspects(tree, target, changes);
+      const commits = new Map(versions.map(version => [version.id, version]));
+      const kept = await unchangedSince(found, order, async id => {
+        const key = id + ':' + pair.target.name;
+        const { path, parent } = commits.get(id);
+        if (!parent) return null;
+        const load = shared.get(key) ?? fileAt(repository, parent, earlierPath(pair.target.name, source.name, path));
+        // All languages of a string catalog are in one file.
+        if (source === pair.target) shared.set(key, load);
+        const data = await load;
+        try { return data && readPair(source.saved, decode(data, options.format).text, options)[1]; } catch { return null; }
+      });
+      const dates = new Map(versions.map(({ id, date }) => [id, date]));
+      pair.past = { first: versions.at(-1)?.date, found: kept.map(item => ({ ...item, since: dates.get(item.id) })) };
+    })), repository);
     if (folder !== own) return;
-    pair.past = { first: versions.at(-1)?.date, found: found.flatMap(item => {
-      const { id, date } = readable[item.at], old = then.get(id);
-      return old && nodeIn(old, item.path)?.value === item.node.value ? [{ ...item, since: date }] : [];
-    }) };
-    analyse(pair);
-    if (files === pair && pair.past.found.length) $('filter').value = 'all';
+    for (const { own } of works) own.forEach(analyse);
+    if (!files.result.issues.some(issue => issue.code === 'outdated')) files = pairs.find(pair => pair.result.issues.some(issue => issue.code === 'outdated')) ?? files;
+    resetFilters();
     render();
-    if (files === pair && pair.result.issues.some(issue => issue.code === 'outdated')) { $('filter').value = 'outdated'; refresh(); }
+    if (files.result.issues.some(issue => issue.code === 'outdated')) { $('filter').value = 'outdated'; refresh(); }
     toast('');
   } catch (error) { toast(error instanceof GitHubError ? explain(error) : error.message); }
 }
 
 function renderPast() {
-  const possible = !!folder?.repository && !files.target.absent && !files.error;
-  $('past').hidden = !possible;
-  if (!possible) return;
+  $('past').hidden = !folder?.repository;
+  if (!folder?.repository) return;
   if (!files.past) {
-    html('past', '<p>' + t('pastAbout') + '</p><button class="border" id="readPast">' + t('readPast') + '</button>');
+    html('past', '<h3>' + t('pastTitle') + '</h3><p>' + t('pastAbout') + '</p><button class="border" id="readPast">' + t('readPast') + '</button>');
     $('readPast').onclick = async () => { $('readPast').disabled = true; await readPast(); if ($('readPast')) $('readPast').disabled = false; };
     return;
   }
-  const count = files.result.issues.filter(issue => issue.code === 'outdated').length;
-  html('past', '<p><strong>' + (count ? count + ' ' + t('pastFound') : t('pastNone')) + '</strong><br>' + t('pastFrom') + ' ' + esc(files.past.first ?? '') + '</p>' +
-    (count ? '<button class="border" id="showPast">' + t('pastShow') + '</button>' : ''));
-  if (count) $('showPast').onclick = () => { $('search').value = ''; $('filter').value = 'outdated'; refresh(); };
+  const own = files.result.issues.filter(issue => issue.code === 'outdated').length, all = pairs.reduce((sum, pair) => sum + pair.result.issues.filter(issue => issue.code === 'outdated').length, 0);
+  html('past', '<h3>' + t('pastTitle') + '</h3><p>' + (all ? all + ' ' + t('pastFound') : t('pastNone')) + ' ' + t('pastFrom') + ' ' + esc(files.past.first ?? '') + '.</p>' +
+    (own ? '<button class="border" id="showPast">' + t('pastShow') + ' (' + own + ')</button>' : ''));
+  if (own) $('showPast').onclick = () => { $('search').value = ''; $('filter').value = 'outdated'; refresh(); };
 }
 
 function renderCode() {
   $('code').hidden = !folder;
   if (!folder) return;
   if (!folder.code) {
-    html('code', '<p>' + t('scanAbout') + '</p><button class="border" id="scan">' + t('scan') + '</button>');
+    html('code', '<h3>' + t('codeTitle') + '</h3><p>' + t('scanAbout') + '</p><button class="border" id="scan">' + t('scan') + '</button>');
     $('scan').onclick = async () => { $('scan').disabled = true; await scanCode(); if ($('scan')) $('scan').disabled = false; };
     return;
   }
   const { uses, missing } = folder.code, count = missing.reduce((sum, { issues }) => sum + issues.length, 0);
   const extras = pairs.reduce((sum, pair) => sum + pair.result.issues.filter(issue => issue.code === 'extra').length, 0);
-  html('code', '<p>' + uses.size + ' ' + t('scanned') + '</p>' + (count ? '<button class="border" id="lost">' + count + ' ' + t('lost') + '</button>' : '<p>' + t('noneLost') + '</p>') +
+  html('code', '<h3>' + t('codeTitle') + '</h3><p>' + uses.size + ' ' + t('scanned') + '</p>' + (count ? '<button class="border" id="lost">' + count + ' ' + t('lost') + '</button>' : '<p>' + t('noneLost') + '</p>') +
     (extras ? '<button class="border" id="prune">' + t('prune') + '</button>' : ''));
   if (count) $('lost').onclick = showLost;
   if (extras) $('prune').onclick = () => { if (confirm(t('pruneConfirm'))) changeAll((pair, ...rest) => removeExtra(...rest, undefined, path => uses.use(path, pair.target.name)), t('pruned')); };
@@ -715,10 +821,12 @@ function commit(issue, value) {
     check(source.text, updated, options);
     remember();
     files.target.text = updated;
-    active = id(filtered[filtered.indexOf(issue) + 1]) ?? id(issue);
     analyseShared();
+    // Stay here while the same problem is left, otherwise go on with the next one.
+    const left = value !== undefined && files.result.issues.some(other => id(other) === id(issue));
+    active = left ? id(issue) : id(filtered[filtered.indexOf(issue) + 1]) ?? id(issue);
     render();
-    toast(t('applied'));
+    toast(t(left ? 'stillThere' : 'applied'));
   } catch (error) { toast(error.message === 'array-order' ? t('order') : error instanceof ManualEdit ? t('manual') : error.message); }
 }
 
@@ -738,12 +846,42 @@ function pluralEditor(action, issue, { text, variables }) {
   $('draft').focus();
 }
 
+// One plain sentence about the problem, and one about what it means for the people who use the app.
+function explanation(issue) {
+  const code = value => '<code>' + esc(value) + '</code>', list = values => [...new Set(values)].map(code).join(', '), language = esc(targetName());
+  const say = (key, values = {}) => t(key).replace(/\[(\w+)\]/g, (_, name) => values[name] ?? '');
+  const { missing = [], unexpected = [] } = issue;
+  if (['placeholder', 'tag'].includes(issue.code)) {
+    const kind = issue.code === 'tag' ? 'tag' : 'var';
+    if (String([...missing].sort()) === String([...unexpected].sort())) return [say('say_order'), say('why_order')];
+    if (missing.length && unexpected.length) return [say('say_' + kind + '_changed', { missing: list(missing), found: list(unexpected) }), say('why_' + kind + '_changed', { missing: list(missing), found: list(unexpected) })];
+    if (missing.length) return [say('say_' + kind + '_missing', { missing: list(missing) }), say('why_' + kind + '_missing', { missing: list(missing) })];
+    return [say('say_' + kind + '_extra', { found: list(unexpected) }), say('why_' + kind + '_extra', { found: list(unexpected) })];
+  }
+  if (issue.code === 'icu') return [say('say_icu', { side: t(issue.side ?? 'target') }), say('why_icu') + ' ' + code(issue.detail)];
+  if (issue.code === 'type') return [say('say_type'), say('why_type', { expected: code(issue.sourceType), found: code(issue.targetType) })];
+  if (issue.code === 'duplicate') return [say('say_duplicate'), t('repeated') + ' ' + t('line') + ' ' + issue.firstLine];
+  if (issue.code === 'extra' && folder?.code) {
+    const place = usePlace(issue.path, nodeIn(data.target, issue.path));
+    return [say('say_extra'), place ? t('usedIn') + ' ' + code(place) : t('notUsed')];
+  }
+  if (issue.code === 'plural') return [say('say_plural', { form: esc(t('form_' + issue.category)), language }), say('why_plural', { language })];
+  return [say('say_' + issue.code, { language }), say('why_' + issue.code, { language })];
+}
+
+// The variables of the source, to insert them without typing.
+function insertable(issue) {
+  const text = from('source', issue);
+  if (typeof text !== 'string' || usesIcu(text, text, syntax)) return [];
+  return [...new Set([...simpleTokens(text, { objects: ['strings', 'stringsdict', 'xcstrings'].includes(formatOf(files.source.name)) }).map(token => token.raw), ...(issue.code === 'tag' ? issue.missing : [])])];
+}
+
 function detail() {
   if (files.error) {
     const side = files.error.side === 'source' ? 'source' : 'target';
     html('detail', '<div class="empty"><h2>' + t('unreadable') + '</h2><p>' + esc(files[side].name) +
       (files.error.line ? ' · ' + t('line') + ' ' + files.error.line : '') + ' · ' + esc(files.error.detail ?? files.error.message) +
-      '</p><button class="border" id="fix">' + t('paste') + '</button></div>');
+      '</p><button class="border" id="fix">' + t('editFile') + '</button></div>');
     $('fix').onclick = () => rawEditor(side, files.error.line);
     return;
   }
@@ -753,87 +891,77 @@ function detail() {
       (result.issues.length ? t('nothing') : t('done')) + '</h2>' + (result.issues.length ? '' : t('clean')) + '</div>');
     return;
   }
-  const index = filtered.indexOf(issue);
-  function sentence(side) {
-    const line = side === 'source' ? issue.sourceLine : issue.targetType ? issue.line : null;
-    return '<div class="sentence"><div class="label">' + t(side) +
-      '<span>' + esc(files[side].name) + (line ? ' · ' + t('line') + ' ' + line : '') + '</span></div>' +
-      '<div class="phrase" dir="auto">' + highlight(display(from(side, issue)), side === 'source' ? issue.missing : issue.unexpected, side) + '</div></div>';
-  }
-  // Show what the source said when this was translated, and what it says now.
-  function change() {
+  const index = filtered.indexOf(issue), side = issue.side ?? 'target', suggestion = issue.suggestion;
+  const block = (label, text) => '<div class="sentence"><div class="label">' + label + '</div><div class="phrase" dir="auto">' + text + '</div></div>';
+  function originals() {
+    if (issue.code !== 'outdated') return from('source', issue) === undefined ? '' : block(t('source'), highlight(display(from('source', issue)), issue.missing, 'source'));
+    // Show what the source said when this was translated, and what it says now.
     const [before, after] = wordDiff(issue.before, issue.after).map((parts, i) => parts.map(({ text, changed }) => changed && text.trim() ? '<mark class="word ' + (i ? 'source' : 'target') + '">' + esc(text) + '</mark>' : esc(text)).join(''));
-    const block = (label, place, text) => '<div class="sentence"><div class="label">' + label + '<span>' + place + '</span></div><div class="phrase" dir="auto">' + text + '</div></div>';
-    return block(t('sourceThen'), '', before) + block(t('sourceNow'), esc(files.source.name) + ' · ' + esc(issue.since), after);
+    return block(t('sourceThen'), before) + block(t('sourceNow') + ' <span>' + t('changedOn') + ' ' + esc(issue.since) + '</span>', after);
   }
-  const suggestion = issue.suggestion !== undefined;
-  const side = issue.side ?? 'target';
+  const translation = from('target', issue), language = esc(targetName());
+  const [title, why] = explanation(issue);
   const removable = !isStringCatalog(files.target.name);
-  const editable = !['extra', 'duplicate'].includes(issue.code) && ['string', 'composed'].includes(issue.sourceType) && issue.code !== 'type' && side === 'target';
-  let message = '';
-  if (['placeholder', 'tag'].includes(issue.code) && !suggestion) {
-    if (issue.missing.length) message += t('expected') + ' <code>' + esc(issue.missing.join(', ')) + '</code> ';
-    if (issue.unexpected.length) message += t('found') + ' <code>' + esc(issue.unexpected.join(', ')) + '</code>';
-  } else if (issue.code === 'duplicate') message = t('repeated') + ' ' + t('line') + ' ' + issue.firstLine;
-  else if (issue.code === 'outdated') message = t('outdatedHint');
-  else if (issue.code === 'untranslated') message = t('sameText');
-  else if (issue.code === 'extra' && folder?.code) {
-    const place = usePlace(issue.path, nodeIn(data.target, issue.path));
-    message = place ? t('usedIn') + ' <code>' + esc(place) + '</code>' : t('notUsed');
-  } else if (issue.code === 'icu') message = t(side) + ' · ' + esc(issue.detail);
-  else if (issue.code === 'type') message = t('expected') + ' <code>' + issue.sourceType + '</code>';
+  const plurals = issue.code === 'missing' && issue.sourceType === 'composed' && pluralOutline(files.source.text, files.target.text, optionsFor(files), issue.path);
+  const editable = !['extra', 'duplicate', 'type'].includes(issue.code) && issue.sourceType === 'string' && side === 'target';
   html('detail', '<div class="row detail-head"><h3 class="' + issue.code + '">' + t(issue.code) + '</h3>' +
     '<div class="spacer"></div><span class="pager">' + (index + 1) + ' / ' + filtered.length + '</span>' +
     '<button class="square" id="prev"></button><button class="square" id="next"></button></div>' +
-    '<h2 class="key">' + esc(name(issue)) + '</h2>' + (issue.code === 'outdated' ? change() : sentence('source')) + sentence('target') +
-    '<div id="action">' + (message ? '<div class="hint">' + message + '</div>' : '') + '</div>');
+    '<h2 class="what">' + title + '</h2><p class="why">' + why + '</p>' + originals() +
+    (translation === undefined ? '' : block(language, highlight(display(translation), issue.unexpected, 'target'))) + '<div id="action"></div>' +
+    '<p class="where"><code>' + esc(name(issue)) + '</code> · ' + esc(files[side].name) + (issue.targetType || side === 'source' ? ' · ' + t('line') + ' ' + (side === 'source' ? issue.sourceLine : issue.line) : '') + ' <span id="links"></span></p>');
   if (folder?.repository && !files.target.absent) {
     const file = files[side], line = side === 'source' ? issue.sourceLine : issue.line;
     // An edited file has other line numbers than the published one.
-    $('action').insertAdjacentHTML('afterend', '<a class="on-github" target="_blank" rel="noopener noreferrer" href="' +
-      esc(linkTo(folder.repository, 'blob', file.name, file.text === file.saved ? line : undefined)) + '">' + t('github_line') + '</a>');
+    html('links', '<a target="_blank" rel="noopener noreferrer" href="' + esc(linkTo(folder.repository, 'blob', file.name, file.text === file.saved ? line : undefined)) + '">' + t('github_line') + '</a> ');
   }
+  $('links').insertAdjacentHTML('beforeend', '<button class="link" id="whole">' + t('editFile') + '</button>');
+  $('whole').onclick = () => rawEditor(side, side === 'source' ? issue.sourceLine : issue.line);
   for (const id of ['prev','next']) {
     button(id, id, t(id));
     $(id).disabled = filtered.length === 1;
     $(id).onclick = () => { select(index + (id === 'next' ? 1 : -1)); $(id).focus({ preventScroll: true }); };
   }
   const action = $('action');
-  const plurals = issue.code === 'missing' && issue.sourceType === 'composed' && pluralOutline(files.source.text, files.target.text, optionsFor(files), issue.path);
-  function editor() {
-    action.querySelector('.proposal')?.remove();
-    if (plurals) return pluralEditor(action, issue, plurals);
-    action.insertAdjacentHTML('beforeend', '<label class="label" for="draft">' + t('enter') +
-      '</label><textarea id="draft" dir="auto"></textarea><div class="row"><div class="spacer"></div>' +
-      '<button class="quiet" id="cancel">' + t('cancel') + '</button><button class="primary" id="save">' + t('save') + '</button></div>');
-    $('draft').value = issue.suggestion ?? from('target', issue) ?? '';
-    $('save').onclick = () => commit(issue, $('draft').value);
-    $('cancel').onclick = detail;
-    $('draft').focus();
-  }
-  if (issue.sourceType === 'composed' && !plurals) {
-    action.insertAdjacentHTML('beforeend', '<button class="border" id="fix">' + t('paste') + '</button>');
-    $('fix').onclick = () => rawEditor(side, issue.line);
-  } else if (suggestion) {
-    html('action', '<div class="proposal"><div class="label">' + t('suggestion') + '</div>' +
-      '<div class="phrase" dir="auto">' + highlight(issue.suggestion, issue.missing, 'source') + '</div>' +
-      '<div class="row"><div class="spacer"></div><button class="quiet" id="edit">' + t('edit') + '</button>' +
-      '<button class="primary" id="apply">' + t('apply') + '</button></div></div>');
-    $('apply').onclick = () => commit(issue, issue.suggestion);
-    $('edit').onclick = editor;
-  } else if (issue.code === 'extra' && removable) {
-    action.insertAdjacentHTML('beforeend', '<button class="border" id="remove">' + t('remove') + '</button>');
-    $('remove').onclick = () => { if (confirm(t('confirm'))) commit(issue, undefined); };
-  } else if (issue.code === 'duplicate' && side === 'target' && removable) {
-    // Removing a key takes the first one, which nothing uses.
-    action.insertAdjacentHTML('beforeend', '<button class="border" id="remove">' + t('removeFirst') + '</button>');
-    $('remove').onclick = () => commit(issue, undefined);
+  if (plurals) {
+    html('action', '<button class="primary" id="edit">' + t('enter') + '</button>');
+    $('edit').onclick = () => { html('action', ''); pluralEditor(action, issue, plurals); };
   } else if (editable) {
-    action.insertAdjacentHTML('beforeend', '<button class="border proposal" id="edit">' + t('enter') + '</button>');
-    $('edit').onclick = editor;
+    const start = suggestion ?? translation ?? '', tokens = insertable(issue);
+    html('action', '<label class="label" for="draft">' + (suggestion !== undefined ? t('suggestion') : t('enter')) + ' <span>' + language + '</span></label>' +
+      '<textarea id="draft" dir="auto" rows="2"></textarea>' + (tokens.length ? '<div class="tokens"><span>' + t('insert') + '</span>' + tokens.map((token, i) => '<button class="token" data-token="' + i + '">' + esc(token) + '</button>').join('') + '</div>' : '') +
+      '<div class="row"><button class="primary" id="save">' + t('save') + '</button>' + (issue.code === 'outdated' ? '<button class="border" id="fits">' + t('stillFits') + '</button>' : '') + (filtered.length > 1 ? '<button class="quiet" id="skip">' + t('skip') + '</button>' : '') + '</div>');
+    const draft = $('draft'), buttons = [...action.querySelectorAll('.token')];
+    draft.value = start;
+    const update = () => {
+      $('save').disabled = !draft.value.trim() || draft.value === translation;
+      for (const chip of buttons) chip.classList.toggle('used', draft.value.includes(tokens[chip.dataset.token]));
+    };
+    for (const chip of buttons) chip.onclick = () => {
+      const token = tokens[chip.dataset.token], at = document.activeElement === draft || draft.selectionStart ? draft.selectionStart : draft.value.length;
+      const gap = at && !/\s$/.test(draft.value.slice(0, at)) ? ' ' : '';
+      draft.setRangeText(gap + token, at, draft.selectionEnd > at ? draft.selectionEnd : at, 'end');
+      draft.focus();
+      update();
+    };
+    draft.oninput = update;
+    draft.onkeydown = event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !$('save').disabled) $('save').click(); };
+    update();
+    $('save').onclick = () => commit(issue, draft.value);
+    if ($('skip')) $('skip').onclick = () => select(index + 1);
+    if ($('fits')) $('fits').onclick = () => {
+      files.past.found = files.past.found.filter(item => JSON.stringify(item.path) !== JSON.stringify(issue.path));
+      active = id(filtered[index + 1]);
+      analyseShared();
+      render();
+    };
+  } else if (['extra', 'duplicate'].includes(issue.code) && side === 'target' && removable) {
+    // Removing a repeated key takes the first one, which nothing uses.
+    html('action', '<button class="border" id="remove">' + t(issue.code === 'extra' ? 'remove' : 'removeFirst') + '</button>');
+    $('remove').onclick = () => { if (issue.code === 'duplicate' || nodeIn(data.target, issue.path)?.items === undefined || confirm(t('confirm'))) commit(issue, undefined); };
   } else {
-    action.insertAdjacentHTML('beforeend', '<button class="border" id="fix">' + t('paste') + '</button>');
-    $('fix').onclick = () => rawEditor(side, side === 'source' ? issue.sourceLine : issue.line);
+    html('action', '<button class="border" id="fix">' + t('editFile') + '</button>');
+    $('fix').onclick = $('whole').onclick;
   }
 }
 
@@ -846,11 +974,23 @@ $('list').onclick = e => {
     if (matchMedia('(max-width: 780px)').matches) $('detail').scrollIntoView({ block: 'start' });
   }
 };
-$('lang').onclick = () => { lang = 1 - lang; render(); };
+$('lang').onclick = () => { lang = 1 - lang; stored(lang); render(); };
+$('home').onclick = $('another').onclick = () => { working = false; $('openError').textContent = ''; render(); scrollTo(0, 0); };
+$('resume').onclick = () => { working = true; render(); };
+$('openForm').onsubmit = event => { event.preventDefault(); openAddress($('address').value); };
+$('example').onclick = openExample;
+$('two').onclick = () => askTwo();
+$('more').onclick = () => {
+  open(t('more'), '<label class="label" for="syntax">' + t('format') + '</label><p class="soft">' + t('formatText') + '</p><select id="syntax">' + syntaxes.map(s => '<option value="' + s + '">' + ({ icu: 'ICU', laravel: 'Laravel' }[s] ?? t(s)) + '</option>').join('') + '</select>' +
+    '<div class="option"><div class="label">' + t('report') + '</div><p class="soft">' + t('reportText') + '</p><button class="border" id="report">' + t('reportSave') + '</button></div>');
+  $('syntax').value = syntax;
+  $('syntax').onchange = e => { syntax = e.target.value; resetFilters(); analyseAll(pairs).then(done => { if (done) { render(); toast(t('checked')); } }); };
+  $('report').onclick = saveReport;
+};
 $('close').onclick = () => $('modal').close();
-$('help').onclick = () => open(t('help'), ['about','guide','exportHelp','limit'].map(k => '<p>' + t(k) + '</p>').join(''));
+$('help').onclick = () => open(t('help'), ['help_what', 'help_open', 'help_fix', 'help_save', 'help_percent'].map(k => '<p>' + t(k) + '</p>').join(''));
 $('licenses').onclick = () => open(t('licenses'), $('credits').innerHTML);
-$('report').onclick = () => download('dizelint-report.json', JSON.stringify(pairs.filter(pair => !pair.error).map(({ source, target, locale, result }) => ({
+const saveReport = () => download('dizelint-report.json', JSON.stringify(pairs.filter(pair => !pair.error).map(({ source, target, locale, result }) => ({
   source: source.name, target: target.name, ...(source === target && { locale }), checked: result.checked,
   issues: target.absent && target.text === target.saved ? [absentFile] : result.issues
 })), null, 2));
@@ -863,17 +1003,12 @@ $('download').onclick = () => {
     for (const file of changed) file.saved = file.text;
     return render();
   }
-  const file = files.target.name.split('/').at(-1);
-  download(file.slice(0, -extension(file).length) + '.checked' + extension(file), encodeFile(files.target));
-  files.target.saved = files.target.text;
-  renderLanguages();
-};
-$('reset').onclick = () => {
-  if (!confirm(t('resetConfirm'))) return;
-  run++;
-  pairs = samples(); files = pairs[0]; folder = null;
-  sample = true; syntax = 'auto';
-  resetFilters(); render();
+  // The changed file may belong to another language than the one on screen.
+  if (!changed.length) return;
+  const [only] = changed, file = only.name.split('/').at(-1);
+  download(file.slice(0, -extension(file).length) + '.checked' + extension(file), encodeFile(only));
+  only.saved = only.text;
+  render();
 };
 $('cards').onclick = e => {
   const code = e.target.closest('[data-code]')?.dataset.code;
@@ -884,7 +1019,6 @@ $('cards').onclick = e => {
 };
 $('fileSelect').onchange = e => view(pairs[e.target.value]);
 $('sourceSelect').onchange = e => openMany(folder.found, e.target.value, folder.repository);
-$('github').onclick = askGitHub;
 $('tell').onclick = tellMaintainers;
 $('folder').onclick = () => $('folderInput').click();
 $('folderInput').onchange = e => {
@@ -896,11 +1030,11 @@ $('folderInput').onchange = e => {
 window.addEventListener('dragover', e => e.preventDefault());
 window.addEventListener('drop', e => {
   e.preventDefault();
-  dropped(e.dataTransfer).then(({ found }) => found ? openMany(found) : toast(t('note')), error => toast(error.message));
+  dropped(e.dataTransfer).then(({ one, found }) => found ? openMany(found) : askTwo(one), error => toast(error.message));
 });
 window.addEventListener('beforeunload', e => {
   if (dirty()) { e.preventDefault(); e.returnValue = true; }
 });
 render();
 // "index.html#TeamNewPipe/NewPipe" opens a repository, so a result can be shared as a link.
-if (parseRepository(decodeURIComponent(location.hash.slice(1)))) openGitHub(decodeURIComponent(location.hash.slice(1)));
+if (parseRepository(decodeURIComponent(location.hash.slice(1)))) openAddress(decodeURIComponent(location.hash.slice(1)));

@@ -23,8 +23,8 @@ button:disabled {cursor: default; opacity: .4}
 svg {flex: none}
 h1 {font-size: 26px; line-height: 1.2; font-weight: 700; letter-spacing: -.01em}
 h2 {font-size: 16px; font-weight: 700}
-code, pre, .key, .pager, mark {font-family: var(--mono)}
-code, .key, mark, pre {font-variant-ligatures: none}
+code, pre, .pager, mark {font-family: var(--mono)}
+code, mark, pre {font-variant-ligatures: none}
 a {color: var(--blue); overflow-wrap: anywhere; text-underline-offset: 3px}
 .spacer {flex: 1}
 .quiet, .square {padding: 7px 8px; color: var(--soft)}
@@ -35,22 +35,54 @@ a {color: var(--blue); overflow-wrap: anywhere; text-underline-offset: 3px}
 select {padding: 5px 8px; font-size: 15px; background: var(--paper); max-width: 220px}
 
 header {display: flex; align-items: center; gap: 6px; padding: 10px 24px; border-bottom: 3px solid var(--ink)}
-.brand {gap: 0; font-weight: 800; font-size: 23px; letter-spacing: -.02em}
+.brand {gap: 0; font-weight: 800; font-size: 23px; letter-spacing: -.02em; padding: 0}
+.brand:hover:enabled {text-decoration: none}
 .brand span {text-decoration: underline wavy var(--red) 1.5px; text-underline-offset: 5px; text-decoration-skip-ink: none}
-.privacy {font-size: 15px; color: var(--soft); margin-right: 10px}
 .head {padding: 18px 24px 16px; flex-wrap: wrap}
 .head h1 {margin-right: 8px}
-.badge {font-size: 14px; color: var(--soft)}
-#repository {font-weight: 600}
-#download {margin-left: 4px}
+#repository {font-weight: 700; font-size: 22px; color: inherit; text-decoration-thickness: 1px}
+
+#sample {padding: 0 24px 14px; margin-top: -8px; color: var(--soft)}
+.soft {color: var(--soft)}
+.link {padding: 0; color: var(--blue); font-weight: 400; text-decoration: underline; text-underline-offset: 3px; display: inline}
+
+/* Start page */
+#start {width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 24px}
+.hero .lead {grid-column: 1 / -1}
+.hero {display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 0 64px; padding: 64px 0 56px}
+.hero h1 {font-size: clamp(32px, 4vw, 48px); line-height: 1.1; letter-spacing: -.025em; font-weight: 800; text-wrap: balance; grid-column: 1 / -1; max-width: 26ch}
+.lead {font-size: 19px; max-width: 54ch; margin-top: 22px}
+#openForm {grid-column: 1; margin-top: 34px}
+#openForm .label {font-size: 17px}
+.open-row {display: flex; margin-top: 8px}
+#address {flex: 1; border: 2px solid var(--ink); border-right: 0; border-radius: 3px 0 0 3px; padding: 11px 14px; font-size: 18px; background: var(--paper)}
+#go {border-radius: 0 3px 3px 0; padding: 11px 22px; font-size: 17px; border: 2px solid var(--ink)}
+#openError {color: var(--red); min-height: 1.5em}
+.tries {display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 15px; color: var(--soft)}
+.tries button {font-size: 15px}
+.own {grid-column: 2; align-self: start; margin-top: 34px; border-left: 1px solid var(--rule); padding: 4px 0 4px 32px}
+.own .row {margin-top: 14px; flex-wrap: wrap}
+#resume {grid-column: 1 / -1; justify-self: start; margin-top: 22px}
+.shows {border-top: 3px solid var(--ink); padding: 22px 0 44px}
+.shows-head {display: flex; align-items: center; justify-content: space-between; gap: 16px}
+.shows h2 {font-size: 24px}
+#shows article {display: grid; grid-template-columns: 190px minmax(0, 6fr) minmax(0, 5fr); gap: 6px 32px; padding: 20px 0; border-top: 1px solid var(--rule)}
+#shows article:first-child {margin-top: 18px}
+#shows h3 {color: var(--ink); font-size: 18px; font-weight: 700}
+#shows dl {margin: 0; display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 6px 10px; font-size: 19px}
+#shows dt {font-size: 14px; color: var(--soft); padding-top: 4px}
+#shows dd {margin: 0}
+#shows p, .facts p {color: var(--soft)}
+.facts {display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 40px; border-top: 1px solid var(--rule); padding: 26px 0 56px}
+.facts h3 {color: var(--ink); font-weight: 700; margin-bottom: 2px}
 
 .desk {display: grid; grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--rule)}
 .desk:has(#languages:not([hidden])) {grid-template-columns: 270px minmax(0, 1fr)}
 #languages {border-right: 1px solid var(--rule); background: var(--desk); display: flex; flex-direction: column; min-width: 0}
-#languages>.row {padding: 14px 16px 10px 24px}
+#languages>.row {padding: 14px 16px 6px 24px}
 .count {color: var(--soft); font-variant-numeric: tabular-nums}
-#sourceLanguage {margin-left: auto; font-size: 14px; color: var(--soft)}
-#sourceLanguage select {max-width: 118px; font-size: 14px; padding: 3px 4px}
+#sourceLanguage {padding: 0 16px 10px 24px; font-size: 14px; color: var(--soft); justify-content: space-between}
+#sourceLanguage select {max-width: 130px; font-size: 14px; padding: 3px 4px}
 .card {display: block; width: 100%; text-align: left; border-radius: 0; padding: 9px 16px 10px 24px; font-weight: 400; border-top: 1px solid var(--rule); white-space: normal}
 .card:hover:enabled {text-decoration: none; background: var(--paper)}
 .card[aria-pressed=true], .item[aria-pressed=true] {background: var(--marked)}
@@ -65,6 +97,7 @@ header {display: flex; align-items: center; gap: 6px; padding: 10px 24px; border
 .bar-track span {display: block; height: 100%; background: var(--ink)}
 #past, #code {padding: 14px 16px 16px 24px; border-top: 1px solid var(--line); font-size: 15px; display: grid; gap: 8px; justify-items: start}
 #past p, #code p {color: var(--soft)}
+#past h3, #code h3 {color: var(--ink); font-size: 15px}
 #past button, #code button {white-space: normal; text-align: left}
 
 .work {min-width: 0; display: flex; flex-direction: column}
@@ -91,33 +124,47 @@ aside {border-right: 1px solid var(--rule); min-width: 0; display: flex; flex-di
 .item {display: block; border-top: 1px solid var(--rule); width: 100%; padding: 8px 12px 9px 24px; border-radius: 0; text-align: left; font-weight: 400}
 .item:hover:enabled {text-decoration: none}
 .item:not([aria-pressed=true]):hover {background: var(--desk)}
-.item code {display: block; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; font-size: 14px}
+.item .text {display: block; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; font-size: 16px}
+.item small {display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis}
+.item small b {font-weight: 600}
+.item code {font-size: 13px; margin-left: 6px}
 .item small {font-size: 14px; color: var(--soft)}
-.placeholder small, .type small, .icu small, .blank small, h3.placeholder, h3.type, h3.icu, h3.blank {color: var(--red)}
+.placeholder small b, .type small b, .icu small b, h3.placeholder, h3.type, h3.icu {color: var(--red)}
 
 #detail {padding: 14px 28px 30px; overflow-wrap: anywhere; min-width: 0; scroll-margin-top: 10px}
 h3 {font-size: 16px; margin: 0; color: var(--soft); font-weight: 600}
 .pager {font-size: 14px; color: var(--soft)}
-.key {font-size: 21px; margin: 6px 0 18px; font-weight: 600; letter-spacing: -.02em}
-.sentence {border-top: 1px solid var(--rule); padding: 12px 0 18px}
+.what {font-size: 24px; line-height: 1.3; margin: 6px 0 4px; max-width: 40ch}
+.what code, .why code {background: var(--marked); padding: 0 3px; font-size: .86em; border-radius: 2px}
+.why {color: var(--soft); margin-bottom: 18px; max-width: 68ch; font-size: 17px}
+.where {margin-top: 26px; padding-top: 12px; border-top: 1px solid var(--rule); color: var(--soft); font-size: 14px}
+.where code {font-size: 13px}
+#links {margin-left: 8px; display: inline-flex; flex-wrap: wrap; gap: 4px 14px}
+#links button {font-size: 14px}
+.tokens {display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: 15px; color: var(--soft)}
+.token {font: 14px var(--mono); padding: 3px 7px; background: var(--marker); color: var(--ink)}
+.token.used {background: none; color: var(--soft); border: 1px solid var(--rule)}
+.slot {margin-top: 16px}
+.slot textarea {font: 14px/1.5 var(--mono); min-height: 110px}
+.option {margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--rule)}
+.option p, dialog p.soft {margin: 2px 0 10px}
+.sentence {border-top: 1px solid var(--rule); padding: 9px 0 12px}
 .label {display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 15px; font-weight: 600}
 .label span {color: var(--soft); font-weight: 400}
-.phrase {margin-top: 6px; font-size: 21px; line-height: 1.6; white-space: pre-wrap; max-height: 210px; overflow: auto; max-width: 62ch}
+.phrase {margin-top: 2px; font-size: 20px; line-height: 1.55; white-space: pre-wrap; max-height: 210px; overflow: auto; max-width: 62ch}
 mark {font-size: .82em; background: none; color: inherit; border-bottom: 1px dotted var(--line)}
 mark.source {background: var(--marker); border: 0; padding: 1px 3px}
-mark.word {font: inherit; font-size: 1em}
+#shows mark, mark.word {font: inherit; font-size: 1em}
 mark.target {color: var(--red); border: 0; text-decoration: line-through 2px}
 em {font-size: 17px; color: var(--soft)}
 #action {border-top: 2px solid var(--ink); padding-top: 14px}
 #action .row {margin-top: 14px}
 #action .hint {margin-bottom: 12px; max-width: 65ch}
-#action .hint code {background: var(--marker); padding: 1px 4px; font-size: 14px}
 #action textarea + .label {margin-top: 14px}
 #remove {color: var(--red)}
 .empty {padding: 60px 0; color: var(--soft); max-width: 48ch}
 .empty h2 {color: var(--ink); font-size: 21px; margin-bottom: 4px}
 .empty button {margin-top: 14px}
-.on-github {display: inline-block; margin: 16px 0 0}
 footer {padding: 9px 24px; color: var(--soft); font-size: 14px; border-top: 1px solid var(--rule)}
 footer .quiet {font-size: 14px; font-weight: 400}
 
@@ -127,22 +174,20 @@ dialog::backdrop {background: #0008}
 dialog h2 {font-size: 22px}
 dialog p, pre {margin: 12px 0}
 pre {font-size: 12px; white-space: pre-wrap}
-.examples {flex-wrap: wrap; margin: 14px 0}
-.address, textarea {border: 1px solid var(--line); background: var(--paper)}
-.address {width: 100%; padding: 9px 12px; margin: 6px 0}
+textarea {border: 1px solid var(--line); background: var(--paper)}
 #invalid {color: var(--red)}
 .places {margin: 0; padding: 0; list-style: none}
 .places li {border-top: 1px solid var(--rule); padding: 9px 0}
 .places code {display: block; font-size: 14px}
 .places a, .places span {font-size: 15px}
-textarea {display: block; resize: vertical; width: 100%; min-height: 84px; padding: 10px 12px; margin-top: 6px; font-size: 18px}
+textarea {display: block; resize: vertical; width: 100%; min-height: 66px; padding: 8px 12px; margin-top: 6px; font-size: 18px}
 #raw {min-height: 46vh; font: 14px/1.55 var(--mono)}
 
 /* On a large screen every column scrolls on its own, as in a desktop program. */
 @media(min-width:1000px) and (min-height:640px) {
-  body {height: 100dvh; display: flex; flex-direction: column}
-  main {flex: 1; min-height: 0; display: flex; flex-direction: column}
-  .desk {flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr)}
+  body.working {height: 100dvh; display: flex; flex-direction: column}
+  #workspace {flex: 1; min-height: 0; display: flex; flex-direction: column}
+  #workspace .desk {flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr)}
   #languages, .work, aside {min-height: 0}
   #cards {overflow: auto; flex: 0 1 auto}
   .panes {min-height: 0; grid-template-rows: minmax(0, 1fr)}
@@ -156,14 +201,23 @@ textarea {display: block; resize: vertical; width: 100%; min-height: 84px; paddi
   .card {flex: 0 0 176px; border-top: 0; border-right: 1px solid var(--rule); padding: 9px 14px 10px}
   #past, #code {border-top: 1px solid var(--rule)}
 }
+@media(max-width:860px) {
+  .hero {grid-template-columns: minmax(0, 1fr); padding: 36px 0 40px}
+  .own {grid-column: 1; grid-row: auto; border-left: 0; border-top: 1px solid var(--rule); padding: 20px 0 0; margin-top: 24px}
+  #shows article {grid-template-columns: minmax(0, 1fr); gap: 10px}
+  .facts {grid-template-columns: minmax(0, 1fr)}
+}
 @media(max-width:700px) {
+  #start {padding: 0 16px}
+  #sample {padding: 0 16px 14px}
+  .open-row {flex-direction: column; gap: 8px}
+  #address {border: 2px solid var(--ink); border-radius: 3px; flex: none}
+  #go {border-radius: 3px}
   header, .head, footer {padding-left: 16px; padding-right: 16px}
-  .privacy {display: none}
   .head {gap: 6px; padding-block: 14px}
   .head .spacer {flex-basis: 100%; height: 2px}
   .head button {font-size: 14px; padding: 7px 9px}
-  #download {margin-left: 0}
-  #languages>.row, #past, #code {padding-left: 16px}
+  #languages>.row, #sourceLanguage, #past, #code {padding-left: 16px}
   .inputs {flex-direction: column; align-items: stretch; padding: 4px 16px}
   .file {padding: 6px 0}
   .arrow {display: none}
@@ -178,7 +232,7 @@ textarea {display: block; resize: vertical; width: 100%; min-height: 84px; paddi
   #list {max-height: 230px}
   #detail {padding: 14px 16px 24px}
   .phrase {font-size: 19px}
-  .key {font-size: 18px}
+  .what {font-size: 21px}
   #action .row {flex-wrap: wrap}
   footer {flex-wrap: wrap}
 }
