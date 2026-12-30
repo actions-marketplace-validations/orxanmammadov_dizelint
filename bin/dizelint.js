@@ -16,8 +16,8 @@ import { ownPairs } from '../lib/originals.js';
 import { decode, encode } from '../lib/encoding.js';
 import { giversIn, isIntl, namesOf } from '../lib/intl.js';
 import { importsOf, readPassed } from '../lib/passed.js';
-import { groupsOf, locate, movable, moveTo, hooked, ofSystem, pathFor, pathIn, readKeys, twoSided, withoutColon, renamable, renameCode, renameIn, spellings } from '../lib/rename.js';
-import { hardcodedIssues, readCode, readFiles, readHardcoded } from '../lib/code.js';
+import { giversOfHooks, groupsOf, locate, movable, moveTo, hooked, ofSystem, pathFor, pathIn, readKeys, twoSided, withoutColon, renamable, renameCode, renameIn, spellings } from '../lib/rename.js';
+import { hardcodedIssues, readCodeTogether, readFilesTogether, readHardcoded } from '../lib/code.js';
 import { correct } from '../lib/rewrite.js';
 import { describeUse } from '../lib/given.js';
 import { keeping, readSources } from '../lib/usage.js';
@@ -155,7 +155,7 @@ async function unused(pairs, values, config, read, encodings, own) {
   if (values.code?.includes('none')) throw new Error('"unused" needs the code');
   const paths = [...new Set(pairs.map(pair => pair.source))], sources = paths.map(path => [path, read(path)]);
   // Another part of the project can use a text too, so "code" in the settings does not limit this.
-  const uses = readCode(values.code ?? ['.'], { skip: [...pairs.flatMap(pair => [pair.source, pair.target]), ...own, 'dizelint.baseline.json'].filter(Boolean), catalogs: sources.map(([, text]) => text), keep: keeping([...config.keep ?? [], ...values.keep ?? []]) });
+  const uses = await readCodeTogether(values.code ?? ['.'], { skip: [...pairs.flatMap(pair => [pair.source, pair.target]), ...own, 'dizelint.baseline.json'].filter(Boolean), catalogs: sources.map(([, text]) => text), keep: keeping([...config.keep ?? [], ...values.keep ?? []]) });
   if (uses.large.length) console.error('DizeLint — not read, over 1 MB: ' + clean(uses.large.slice(0, 5).join(', ')) + (uses.large.length > 5 ? ', …' : ''));
   if (!uses.size) throw new Error('No code found here. Run it in the main folder of the project');
   const optionsOf = pair => ({ format: formatOf(pair.source), syntax: values.syntax, locale: pair.locale ?? localeOf(pair.target), sourceLocale: values['source-language'] ?? localeOf(pair.source) });
@@ -252,7 +252,7 @@ function fixHardcoded(texts, catalog, pairs, read, encodings) {
 }
 
 // Give a key another name, in every language and in the code. All or nothing.
-function rename(pairs, names, values, read, encodings, own) {
+async function rename(pairs, names, values, read, encodings, own) {
   if (names.length !== 2) throw new Error('Name the old and the new key, as in "dizelint rename cart.title basket.title"');
   const [old, now] = names;
   if (!/^[\p{L}\p{N}_-]+(?:[.:/][\p{L}\p{N}_-]+)*$/u.test(now)) throw new Error('A key such as ' + now + ' has to be written by hand');
@@ -312,32 +312,35 @@ function rename(pairs, names, values, read, encodings, own) {
   // Files with useTranslation() wait until it is known how the project writes its keys.
   const waiting = [], order = new Map();
   const groups = groupsOf(source, pairs.find(pair => pair.source === source && pair.target !== source)?.target, other);
-  let colon = true, intl = false, passed = new Map();
-  const asked = new Map();
+  let colon = true, intl = false, i18next = false, passed = new Map();
+  const asked = new Map(), modules = new Map();
   // With next-intl, a function can get "t" from a file that knows its group.
   const asks = new RegExp('(?<![\\w$.])t(?:[A-Z]\\w*)?(?:\\.\\w+)?\\(\\s*["\'`](?:' + path.map((_, i) => path.slice(i).join('\\.')).join('|') + ')');
   const look = (file, before) => {
-    const result = renameCode(file, before, spelled, { format: formatOf(source), path, source, files: languages, node: sources.find(([name]) => name === source)[1], other, colon, intl, groups, passed: passed.get(file) }, target);
+    const result = renameCode(file, before, spelled, { format: formatOf(source), path, source, files: languages, node: sources.find(([name]) => name === source)[1], other, colon, intl, i18next, groups, passed: passed.get(file) }, target);
     if (result.open?.size) asked.set(file, result.open);
     if (before.includes('\ufffd') && result.changed.length) { strange.push(...result.changed.map(({ line }) => [file, line])); return; }
     if (result.changed.length) texts.set(file, result.text);
     changed.push(...result.changed.map(one => [file, one.line, one.sure]));
     left.push(...result.left.map(line => [file, line]));
   };
-  readFiles(values.code ?? ['.'], { skip: [...pairs.flatMap(pair => [pair.source, pair.target]), ...own].filter(Boolean) }, (file, before) => {
+  await readFilesTogether(values.code ?? ['.'], { skip: [...pairs.flatMap(pair => [pair.source, pair.target]), ...own].filter(Boolean) }, (file, before) => {
     order.set(file, order.size);
+    if (/\.[cm]?[jt]sx?$/i.test(file) && !/\.(?:test|spec|stories)\.\w+$|(?:^|\/)(?:__tests__|__mocks__|tests?|e2e)\//.test(file)) modules.set(file, before);
     // A report of this tool names every key.
     if (/"pointer"\s*:/.test(before)) return;
     if (before.includes('nsSeparator') && withoutColon(before)) colon = false;
     const own = isIntl(before);
     if (own) intl = true;
-    if (hooked(before) || own || asks.test(before)) waiting.push([file, before]);
+    const other = hooked(before);
+    if (other) i18next = true;
+    if (other || own || asks.test(before)) waiting.push([file, before]);
     else look(file, before);
   });
   // A component can get "t" from another one, and the names of its texts from a file beside it.
-  const modules = new Map();
-  if (intl) readFiles(values.code ?? ['.'], { skip: own.filter(Boolean) }, (file, text) => { if (/\.[cm]?[jt]sx?$/i.test(file) && !/\.(?:test|spec|stories)\.\w+$|(?:^|\/)(?:__tests__|__mocks__|tests?|e2e)\//.test(file)) modules.set(file, text); });
-  if (intl) passed = readPassed(modules, waiting.filter(([file, before]) => modules.has(file) && asks.test(before)).map(([file]) => file), giversIn);
+  const asking = waiting.filter(([file, before]) => modules.has(file) && asks.test(before)).map(([file]) => file);
+  if (intl) passed = readPassed(modules, asking, giversIn);
+  else if (i18next) passed = readPassed(modules, asking, giversOfHooks);
   for (const [file, before] of waiting) look(file, before);
   if (asked.size) {
     const plain = file => file.replace(/\.[cm]?[jt]sx?$/, '').replace(/\/index$/, ''), imports = new Map([...modules].map(([file, text]) => [file, importsOf(text).map(plain)]));
@@ -493,7 +496,7 @@ function hardcoded(pairs, values, read, encodings, own) {
   return values.strict && texts.length ? 1 : 0;
 }
 
-function run() {
+async function run() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
@@ -569,14 +572,14 @@ function run() {
   const keep = keeping([...config.keep ?? [], ...values.keep ?? []]);
   let uses, fixed = 0, known = 0;
   const sources = new Set(pairs.map(pair => pair.source)), catalogs = pairs.flatMap(pair => [pair.source, pair.target]);
-  if (choose && !folder) folder = codeFolders(readCode(['.'], { skip: catalogs, keep }).usingFiles(readSources(sources, read)).filter(file => !ignoring([...values.ignore, ...found?.ignore ?? []])(file)));
+  if (choose && !folder) folder = codeFolders((await readCodeTogether(['.'], { skip: catalogs, keep })).usingFiles(readSources(sources, read)).filter(file => !ignoring([...values.ignore, ...found?.ignore ?? []])(file)));
   if (choose && folder && !none) selected.push('undefined', 'unfilled');
   if (!none && (folder || values.prune)) {
     const missing = folder?.find(path => !isFolder(path) && !isFile(path));
     if (missing !== undefined) throw new Error('Cannot find ' + missing);
     const texts = [];
     for (const source of sources) try { texts.push(read(source)); } catch { /* reported below */ }
-    uses = readCode(folder ?? ['.'], { skip: [...catalogs, values.baseline, configFile].filter(Boolean), catalogs: texts, keep });
+    uses = await readCodeTogether(folder ?? ['.'], { skip: [...catalogs, values.baseline, configFile].filter(Boolean), catalogs: texts, keep });
     if (values.prune && uses.large.length) console.error('DizeLint — not read, over 1 MB: ' + clean(uses.large.slice(0, 5).join(', ')) + (uses.large.length > 5 ? ', …' : ''));
     if (!uses.size) throw new Error('No code found in ' + (folder ?? ['this folder']).join(', ') + '. Name its folder with --code, or use --code none');
   }

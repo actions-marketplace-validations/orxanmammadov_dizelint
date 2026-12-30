@@ -156,7 +156,9 @@ test('follows useTranslation to the right file', () => {
     assert.equal(get('g.tsx'), files['g.tsx'].replace('cart:title', 'shop:heading'));
     assert.equal(get('h.tsx'), from + "const { t } = useTranslation(['x', 'cart', 'shop']);\nt('shop:heading');\nt('title');\n");
     for (const name of ['c.tsx', 'd.tsx', 'e.tsx', 'f.tsx']) assert.equal(get(name), files[name]);
-    assert.match(stdout, /Not changed[\s\S]*b\.tsx:5\n[\s\S]*c\.tsx:3\n[\s\S]*e\.tsx:2\n/);
+    // Another file is named in b.tsx.
+    assert.doesNotMatch(stdout, /b\.tsx:5/);
+    assert.match(stdout, /Not changed[\s\S]*c\.tsx:3\n[\s\S]*e\.tsx:2\n/);
   });
   project(files, (run, get) => {
     assert.equal(run('cart:title', 'cart:heading').status, 0);
@@ -245,5 +247,24 @@ test('follows a function that a component gets from others', () => {
   project({ 'm/en/set/my-list.json': '{"title":"A"}', 'm/de/set/my-list.json': '{"title":"B"}', 'a.tsx': head + "const t = useTranslations('set.myList');\nt('title');\n" }, (run, get) => {
     assert.equal(run('set.my-list.title', 'set.my-list.head').stderr, '');
     assert.match(get('a.tsx'), /t\('head'\)/);
+  });
+});
+test('follows t of i18next to other components', () => {
+  const files = { ...cart,
+    'page.tsx': from + "import { Head } from './head';\nimport { columns } from './columns';\nfunction Page() { const { t } = useTranslation('cart');\nconst all = columns(t);\nreturn <Head t={t} />; }\nfunction Two() { const { t } = useTranslation(['shop', 'cart']);\nreturn t('title') + t('title', { ns: 'cart' }) + t('title', { count: 1, ns: 'x' }); }\n",
+    'head.tsx': "export const Head = ({ t }: { t: TFunction }) => { return t('title'); };\n", 'columns.ts': "export const columns = (t: any) => [t('title'), t(`n.${x}`)];\n",
+    'typed.ts': "import type { TFunction } from 'i18next';\nexport const a = (t: TFunction<'cart'>) => { return t('title'); };\nexport const b = (t: TFunction<'shop'>) => { return t('title'); };\nexport const c = (t: TFunction) => { return t('title'); };\n" };
+  project(files, (run, get) => {
+    const { stdout, stderr } = run('cart:title', 'cart:heading');
+    assert.equal(stderr, '');
+    assert.equal(get('page.tsx'), files['page.tsx'].replace("t('title', { ns: 'cart' })", "t('heading', { ns: 'cart' })"));
+    assert.equal(get('head.tsx'), files['head.tsx'].replace("'title'", "'heading'"));
+    assert.equal(get('columns.ts'), files['columns.ts'].replace("'title'", "'heading'"));
+    assert.equal(get('typed.ts'), files['typed.ts'].replace("'title'", "'heading'"));
+    assert.match(stdout, /Not changed.*\n {2}typed\.ts:4\n$/);
+  });
+  project(files, (run, get) => {
+    assert.match(run('cart:title', 'shop:heading').stdout, /Not changed.*\n {2}columns\.ts:1\n {2}head\.tsx:1\n {2}page\.tsx:8\n {2}typed\.ts:2\n {2}typed\.ts:4\n$/);
+    for (const name of ['page.tsx', 'head.tsx', 'columns.ts', 'typed.ts']) assert.equal(get(name), files[name]);
   });
 });
