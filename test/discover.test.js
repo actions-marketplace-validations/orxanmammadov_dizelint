@@ -100,3 +100,15 @@ test('possible source languages and progress', () => {
   assert.deepEqual(of({ a: 'x', b: '{n}', c: { d: 'y', e: 'z' } }, { a: 'x', b: '{m}', f: 'extra' }), { ready: 1, checked: 4 });
   assert.deepEqual(of({ d_one: '{{count}} d', d_other: '{{count}} d' }, { d_one: '{{count}}', d_few: 'нет', d_other: '{{count}}' }), { ready: 2, checked: 2 });
 });
+test('finds translations in a folder below the originals', () => {
+  const pairs = paths => pairCatalogs(paths).pairs.filter(pair => !pair.absent).map(({ source, target }) => source + ' ' + target);
+  assert.deepEqual(pairs(['m/en.yml', 'm/crowdin/de.yml', 'm/js-en.yml', 'm/crowdin/js-de.yml']), ['m/en.yml m/crowdin/de.yml', 'm/js-en.yml m/crowdin/js-de.yml']);
+  assert.deepEqual(pairs(['m/en.yml', 'm/de.yml', 'm/crowdin/de.yml']), ['m/en.yml m/de.yml']);
+  assert.deepEqual(pairs(['en.json', 'x/en.json', 'x/de.json']), ['x/en.json x/de.json']);
+});
+test('names no paired file as unknown', () => assert.deepEqual(pairCatalogs(['en.yml', 'de.yml', 'js-en.yml', 'js-de.yml', 'xx.yml']).unknown, ['xx.yml']));
+test('reads "tw" beside Chinese as Taiwan', () => {
+  const locales = paths => pairCatalogs(paths).pairs.map(({ locale }) => locale);
+  assert.deepEqual(locales(['en.json', 'cn.json', 'tw.json']).sort(), ['zh', 'zh-TW']);
+  assert.deepEqual(locales(['en.json', 'tw.json']), ['tw']);
+});

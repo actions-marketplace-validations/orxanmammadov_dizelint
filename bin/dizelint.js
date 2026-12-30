@@ -666,7 +666,7 @@ async function run() {
     let ready = 0;
     for (const [label, files] of languages) ready += reusable(files.map(file => ({ ...file, sourceText: read(file.source), targetText: read(file.target) })), label).length;
     if (fixed) console.log('Corrected ' + (fixed === 1 ? '1 text' : fixed.toLocaleString('en') + ' texts') + '. Review the difference before you commit it.\n');
-    console.log(overview({ entries, found: all, sources: [...sources], texts, ready }).split('\n').map(clean).join('\n'));
+    console.log(overview({ entries, found: all, sources: [...sources], texts, ready, unread: problems.size }).split('\n').map(clean).join('\n'));
     // Missing texts are normal at a first look.
     failed = all.some(({ issue }) => issue.severity === 'error' && !['missing', 'blank'].includes(issue.code));
   }

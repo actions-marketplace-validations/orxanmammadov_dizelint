@@ -67,6 +67,16 @@ test('finds a translated link to another text', () => {
   for (const text of ['@: general.off', '@:general.of', '@:genel.kapalı', '@:general.off @:general.açık']) assert.deepEqual(link(text), ['placeholder'], text);
   assert.deepEqual(codes({ a: '@:other.off' }, { a: '@:other.on' }), []);
 });
+test('scopes, views and e-mails of Rails', () => {
+  const uses = findUses([['app/mailers/order_mailer.rb', 'def confirm(order)\nend'], ['app/a.rb', "I18n.t(:head, scope: i18n_scope)\nt(kind, scope: :shop)\nget '/later/' + id\nscope = 'admin.sells'\nt(s, scope:)"], ['app/views/b.haml', "= t('.kinds.' + type)"]]);
+  const used = key => uses.use(key.split('.'), 'config/locales/en.yml') !== undefined;
+  for (const key of ['order_mailer.confirm.subject', 'my.dialog.head', 'shop.tax', 'admin.sells.none', 'admin.b.kinds.x']) assert.ok(used(key), key);
+  for (const key of ['order_mailer.cancel.subject', 'my.dialog.foot', 'views.later.x', 'shop.deep.tax', 'admin.b.others.x']) assert.ok(!used(key), key);
+});
+test('parts of an address are no variables', () => {
+  assert.deepEqual(codes({ a: 'See https://a.b/c' }, { a: 'Siehe https://a.b/l%C3%B6schen' }), []);
+  assert.deepEqual(codes({ a: 'Up %20%' }, { a: 'Up' }), []);
+});
 test('JavaFX, stories, other languages and bundles', () => {
   const uses = findUses([['main.fxml', '<Label text="%cart.title"/><Label text="%close"/>'], ['lang/en-x-pirate/web.php', "<?php\nreturn ['hello' => 'Ahoy', 'bye' => 'Arr'];"], ['redoc.js', 't(e);' + 'x'.repeat(5000)]]);
   assert.ok(uses.use(['cart.title'], 'strings.properties'));
