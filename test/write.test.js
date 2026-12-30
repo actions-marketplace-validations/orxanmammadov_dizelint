@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { check } from '../lib/check.js';
-import { applySuggestion, ManualEdit, write } from '../lib/write.js';
+import { applySuggestion, ManualEdit, write, writeAll } from '../lib/write.js';
 
 const hard = 'O\'nun "adı" \\ $x\n#';
 const change = (format, source, target, path, value, options) => {
@@ -53,4 +53,23 @@ test('source and target may have different formats', () => {
   const options = { format:'json', targetFormat:'js' }, target = "export default { a: 'Selam {ad}' }";
   const [issue] = check('{"a":"Hi {name}"}', target, options).issues;
   assert.equal(applySuggestion('{"a":"Hi {name}"}', target, options, issue), "export default { a: 'Selam {name}' }");
+});
+test('writes many texts like one after the other', () => {
+  const keys = ['a', 'b', 'c', 'd', 'e', 'f'], values = keys.map(key => [[key], 'Ü "' + key + "'"]);
+  const files = {
+    json: ['{\n  "a": "1",\n  "b": "1",\n  "c": "1",\n  "d": "1",\n  "e": "1",\n  "f": "1"\n}\n', '{\n  "c": "3",\n  "f": ""\n}\n', '{ "c": "3" }', '{}'],
+    xml: ['<resources>\n' + keys.map(key => '    <string name="' + key + '">1</string>\n').join('') + '</resources>\n', '<resources>\n    <string name="c">3</string>\n</resources>\n', '<resources>\r\n    <string name="d">3</string>\r\n    <string name="f"></string>\r\n</resources>\r\n'],
+    strings: [keys.map(key => '"' + key + '" = "1";\n').join(''), '"c" = "3";\n', '/* x */\n"d" = "3";\n\n/* y */\n"f" = "";\n'],
+    properties: [keys.map(key => key + ' = 1\n').join(''), 'c = 3\n', '# x\nd=3\nf=\n'],
+    yaml: [keys.map(key => key + ': One\n').join(''), 'c: Three\n', 'd: "3"\nf: ""\n'],
+    php: ["<?php return [\n" + keys.map(key => "    '" + key + "' => '1',\n").join('') + '];\n', "<?php return [\n    'c' => '3'\n];\n", "<?php return ['d' => '3', 'f' => ''];\n"]
+  };
+  for (const [format, [source, ...targets]] of Object.entries(files)) for (const target of targets) for (const items of [values, [...values].reverse(), [values[0], values[0], values[4], [['x', 'y'], 'New']]]) {
+    let one = target;
+    const failed = [];
+    items.forEach(([path, value], i) => { try { one = write(source, one, { format }, path, value); } catch { failed.push(i); } });
+    const all = writeAll(source, target, { format }, items);
+    assert.equal(all.text, one, format);
+    assert.deepEqual([...all.failed.keys()], failed, format);
+  }
 });
