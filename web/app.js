@@ -540,14 +540,15 @@ function renderStart() {
   for (const example of $('tries').querySelectorAll('button')) example.onclick = () => openAddress(example.dataset.name);
   const texts = {
     broken: ['Your flight to <mark class="source">{city}</mark> is confirmed.', '<mark class="target">{şehir}</mark> uçuşun onaylandı.'],
-    old: ['Delete all events? <mark class="source">This is permanent.</mark>', 'Tüm olaylar silinsin mi?'],
-    gone: ['Download receipt', '<em>' + t('nothingThere') + '</em>']
+    number: ['Use at least <mark class="source">8</mark> characters.', 'En az <mark class="target">6</mark> karakter kullan.'],
+    old: ['Delete all events? <mark class="source">This is permanent.</mark>', 'Tüm olaylar silinsin mi?']
   };
   html('shows', Object.entries(texts).map(([kind, [from, to]]) => '<article><h3>' + t('show_' + kind) + '</h3><dl><dt>' + t('english') + '</dt><dd>' + from + '</dd><dt>' + t('turkish') + '</dt><dd>' + to + '</dd></dl><p>' + t('show_' + kind + '_text') + '</p></article>').join(''));
   html('facts', ['formats', 'local', 'free'].map(key => '<div><h3>' + t('fact_' + key) + '</h3><p>' + t('fact_' + key + '_text') + '</p></div>').join(''));
-  const ways = { cli: ['npx dizelint', 'https://www.npmjs.com/package/dizelint'], action: ['npx dizelint init', 'https://github.com/marketplace/actions/dizelint-locale-review'] };
-  html('use', Object.entries(ways).map(([kind, [command, address]]) => '<article><h3>' + t('use_' + kind) + '</h3><p>' + t('use_' + kind + '_text') + '</p><div class="command"><code>' + command + '</code><button class="border" data-command="' + command + '">' + t('copyCommand') + '</button></div><a target="_blank" rel="noopener noreferrer" href="' + address + '">' + t('use_' + kind + '_link') + '</a></article>').join(''));
-  for (const button of $('use').querySelectorAll('button')) button.onclick = async () => {
+  const command = text => '<div class="command"><code>' + text + '</code><button class="border" data-command="' + text + '">' + t('copyCommand') + '</button></div>';
+  html('local', '<h2>' + t('use_cli') + '</h2>' + command('npx dizelint') + '<p>' + t('use_cli_text') + '</p>');
+  html('use', '<p>' + t('use_action_text') + '</p>' + command('npx dizelint init') + '<a target="_blank" rel="noopener noreferrer" href="https://github.com/marketplace/actions/dizelint-locale-review">' + t('use_action_link') + '</a>');
+  for (const button of document.querySelectorAll('[data-command]')) button.onclick = async () => {
     try { await navigator.clipboard.writeText(button.dataset.command); toast(t('copied')); }
     catch { getSelection().selectAllChildren(button.previousElementSibling); }
   };

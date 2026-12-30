@@ -5,7 +5,9 @@
 [![Node.js 20+](https://img.shields.io/node/v/dizelint)](https://nodejs.org)
 [![MIT license](https://img.shields.io/npm/l/dizelint)](https://github.com/orxanmammadov/dizelint/blob/main/LICENSE)
 
-A linter for translation files. It finds broken variables, outdated texts and missing plural forms in web, mobile and server projects, on the command line, in GitHub Actions and [in the browser](https://orxanmammadov.github.io/dizelint/).
+**Find the broken translations in your app before your users do.**
+
+A translator writes `Selam {ad}` for `Hi {name}`, and people see `{ad}` on the screen. DizeLint checks every language of a project for mistakes like this, on the command line, in pull requests or [in the browser](https://orxanmammadov.github.io/dizelint/).
 
 [![npx dizelint reports 201 broken translations in Uptime Kuma, such as {date} written as {data} in Italian](https://raw.githubusercontent.com/orxanmammadov/dizelint/main/docs/terminal.png)](https://orxanmammadov.github.io/dizelint/)
 
@@ -13,23 +15,35 @@ A linter for translation files. It finds broken variables, outdated texts and mi
 
 ## Quick start
 
-Run it in the folder of a project. It finds the translations by itself and changes nothing.
-
 ```sh
 npx dizelint
 ```
 
-To check every pull request, let it write the settings and the workflow:
+Run it in the folder of a project. It needs no settings, finds the translations by itself and changes nothing.
+
+To check every pull request:
 
 ```sh
 npx dizelint init
 ```
 
-Existing problems are recorded once, so only new ones fail the check.
+This writes a GitHub workflow and notes the problems that you already have, so only new ones fail the check.
+
+## What it finds
+
+| | Original | Translation |
+| --- | --- | --- |
+| Broken variable | `Hi {name}` | `Selam {ad}` |
+| Wrong number | At least 8 characters | En az 6 karakter |
+| Same text for opposites | Hotkeys enabled / disabled | Kısayollar açık / açık |
+| Broken link | `[here](https://…)` | `[burada] (https://…)` |
+| Outdated text | Delete all? This is permanent. | Hepsi silinsin mi? |
+
+It also finds broken ICU messages, missing plural forms and missing texts. With the code of the project, it finds keys that do not exist and texts that nobody uses. [All checks](https://github.com/orxanmammadov/dizelint/blob/main/docs/command-line.md#check-a-whole-folder)
 
 ## GitHub Action
 
-`init` writes a workflow for you. To write your own, name the folder of the translations:
+`init` writes this for you. To write it yourself, name the folder of the translations:
 
 ```yaml
 name: Translations
@@ -50,39 +64,17 @@ Findings appear as annotations on the pull request and in the summary of the run
 
 It also runs in [GitLab CI and as a pre-commit hook](https://github.com/orxanmammadov/dizelint/blob/main/docs/other-ci.md).
 
-## What it checks
-
-| Check | Example |
-| --- | --- |
-| Variables | `Hi {name}` was translated as `Selam {ad}`, so users see `{ad}` |
-| Numbers | "At least 8 characters" became "at least 6" in one language |
-| Opposites | "Hotkeys enabled" and "Hotkeys disabled" have the same translation |
-| Another language | A Korean word in a Japanese text, which translation programs leave behind |
-| Links | `[here] (https://…)`, which is no link any more because of the space |
-| Message syntax | An ICU plural or a tag that is never closed |
-| Plural forms | Polish needs `few` and `many`, which English does not have |
-| Missing texts | Keys that a language lacks, or that are still in English |
-| Outdated texts | The original changed after it was translated, according to the Git history |
-| Use in code | `t('cart.titel')` has no text, or the code never passes `{name}` |
-| Unused texts | No code shows the text, but it is still translated into every language |
-| Texts in the code | `<button>Save</button>` stays English, although `common.save` is translated |
-
-## Commands
+## More commands
 
 | Command | What it does |
 | --- | --- |
-| `dizelint` | Check the project and show what is broken |
-| `dizelint init` | Set up the check for pull requests |
-| `dizelint accept` | Record the current findings as known |
 | `dizelint --fix` | Restore renamed variables |
-| `dizelint --only outdated` | List translations that are older than their original |
-| `dizelint unused` | List texts that no code uses. `--remove` deletes them in every language |
+| `dizelint unused` | List texts that no code uses |
+| `dizelint hardcoded` | List texts that are written in the code |
 | `dizelint rename cart.title basket.title` | Rename a key in every language and in the code |
-| `dizelint fill` | Translate missing texts that the project has translated in another place |
-| `dizelint export` | Write the texts that need a translator to an Excel file per language. `dizelint import` puts them back |
-| `dizelint hardcoded` | List texts that are written in the code. `--fix` uses the key they already have |
+| `dizelint export` | Write the texts that need a translator to Excel files. `dizelint import` puts them back |
 
-[All options and the settings file](https://github.com/orxanmammadov/dizelint/blob/main/docs/command-line.md)
+[All commands, options and the settings file](https://github.com/orxanmammadov/dizelint/blob/main/docs/command-line.md)
 
 ## Supported formats
 
