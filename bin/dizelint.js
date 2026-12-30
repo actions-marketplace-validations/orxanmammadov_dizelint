@@ -14,7 +14,7 @@ import { reusable } from '../lib/reuse.js';
 import { hasOriginals } from '../lib/pairs.js';
 import { ownPairs } from '../lib/originals.js';
 import { decode, encode } from '../lib/encoding.js';
-import { locate, movable, moveTo, ofSystem, pathFor, pathIn, renamable, renameCode, renameIn, spellings } from '../lib/rename.js';
+import { locate, movable, moveTo, hooked, ofSystem, pathFor, pathIn, readKeys, twoSided, withoutColon, renamable, renameCode, renameIn, spellings } from '../lib/rename.js';
 import { hardcodedIssues, readCode, readFiles, readHardcoded } from '../lib/code.js';
 import { correct } from '../lib/rewrite.js';
 import { describeUse } from '../lib/given.js';
@@ -256,11 +256,13 @@ function rename(pairs, names, values, read, encodings, own) {
   if (!/^[\p{L}\p{N}_-]+(?:[.:/][\p{L}\p{N}_-]+)*$/u.test(now)) throw new Error('A key such as ' + now + ' has to be written by hand');
   if (old === now) throw new Error('Both keys are the same');
   if (values.code?.includes('none')) throw new Error('"rename" needs the code');
-  const paths = [...new Set(pairs.map(pair => pair.source))], sources = readSources(paths.filter(renamable), read), found = locate(sources, old);
-  if (!found.length) throw new Error('No text has the key ' + old + (paths.some(path => !renamable(path)) ? '. Files with their original texts, such as .po, have no other keys' : ''));
+  const paths = [...new Set(pairs.map(pair => pair.source))], sources = [...readSources(paths.filter(renamable), read), ...readKeys(paths.filter(twoSided), read)], found = locate(sources, old);
+  if (!found.length) throw new Error('No text has the key ' + old + (paths.some(path => twoSided(path) && !sources.some(([name]) => name === path)) ? '. Some .po files have the original texts in place of keys, and another one would change what people read' : ''));
   // Apple keeps the plural forms of a text in a second file.
   const apple = found.every(one => /\.strings(?:dict)?$/i.test(one.source) && one.source.replace(/\.\w+$/, '') === found[0].source.replace(/\.\w+$/, ''));
-  if (found.length > 1 && !apple) {
+  // Without a file for the original language, each language stands for itself.
+  const locales = found.map(one => twoSided(one.source) && pairs.find(pair => pair.source === one.source && pair.target === one.source)?.locale), equal = locales.every(Boolean) && new Set(locales).size === locales.length;
+  if (found.length > 1 && !apple && !equal) {
     const files = found.map(one => one.source.split('/').at(-1).replace(/\.\w+$/, '')), single = new Set(files).size === files.length;
     // The folder that holds a language and its translations.
     let folder = dirname(found[0].source);
@@ -305,15 +307,24 @@ function rename(pairs, names, values, read, encodings, own) {
   const files = texts.size, alone = !space || locate(sources.filter(([name]) => !wanted.has(name)), path.join('.')).length === 0;
   const spelled = spellings(place, target, alone, other), changed = [], left = [], strange = [];
   const languages = [source, ...pairs.filter(pair => pair.source === source).map(pair => pair.target)];
-  readFiles(values.code ?? ['.'], { skip: [...pairs.flatMap(pair => [pair.source, pair.target]), ...own].filter(Boolean) }, (file, before) => {
-    // A report of this tool names every key.
-    if (/"pointer"\s*:/.test(before)) return;
-    const result = renameCode(file, before, spelled, { format: formatOf(source), path, source, files: languages, node: sources.find(([name]) => name === source)[1] }, target);
+  // Files with useTranslation() wait until it is known how the project writes its keys.
+  const waiting = [];
+  let colon = true;
+  const look = (file, before) => {
+    const result = renameCode(file, before, spelled, { format: formatOf(source), path, source, files: languages, node: sources.find(([name]) => name === source)[1], other, colon }, target);
     if (before.includes('\ufffd') && result.changed.length) { strange.push(...result.changed.map(({ line }) => [file, line])); return; }
     if (result.changed.length) texts.set(file, result.text);
     changed.push(...result.changed.map(one => [file, one.line, one.sure]));
     left.push(...result.left.map(line => [file, line]));
+  };
+  readFiles(values.code ?? ['.'], { skip: [...pairs.flatMap(pair => [pair.source, pair.target]), ...own].filter(Boolean) }, (file, before) => {
+    // A report of this tool names every key.
+    if (/"pointer"\s*:/.test(before)) return;
+    if (before.includes('nsSeparator') && withoutColon(before)) colon = false;
+    if (hooked(before)) waiting.push([file, before]);
+    else look(file, before);
   });
+  for (const [file, before] of waiting) look(file, before);
   // A language may not have the other file yet.
   for (const file of texts.keys()) mkdirSync(dirname(file), { recursive: true });
   for (const [file, text] of texts) writeFileSync(file, encoded.has(file) ? encode(text, encodings.get(file)) : text);
