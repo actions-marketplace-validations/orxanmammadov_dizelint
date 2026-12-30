@@ -222,3 +222,28 @@ test('follows useTranslations of next-intl', () => {
     assert.equal(get('a.tsx'), head + "const t = useTranslations('cart');\nt('head');\n");
   });
 });
+test('follows a function that a component gets from others', () => {
+  const head = "import { useTranslations } from 'next-intl';\n", texts = '{"cart":{"title":"A"},"shop":{"x":"X"}}';
+  const files = { 'l/en.json': texts, 'l/de.json': texts,
+    'page.tsx': head + "import { Head } from './c/head';\nimport Any from './c/def';\nimport { columns } from './c/columns';\nimport { nav } from './c/nav';\nfunction Page() { const t = useTranslations('cart');\nconst all = columns(1, t);\nreturn <><Head a={() => 1} t={t} /><Any t={t}>x</Any>{nav.map(one => t(one.label))}</>; }\nfunction Two() { const t = useTranslations('shop'); return <Mixed t={t} />; }\nfunction Three() { const t = useTranslations('cart'); return <Mixed t={t} />; }\nfunction Mixed({ t }) { return t('title'); }\nfunction Four() { const t = useTranslations('shop'); return <Shop t={t} />; }\nfunction Shop({ t }) { return t('title'); }\n",
+    'c/head.tsx': "export const Head = memo(({ a, t }: { a: () => number; t: T }) => { return <b>{t('title')}<Deep t={t} /></b>; });\nfunction Deep({ t }: { t: T }) { return t('title'); }\n",
+    'c/def.tsx': "export default function Own({ t }: P) { return t('title'); }\n", 'c/columns.tsx': "export const columns = (n: number, t: T): Column<X>[] => [\n  { header: () => t('title') },\n];\n",
+    'c/nav.ts': "export const nav = [{ label: 'title' }];\n", 'c/lost.tsx': "export const Lost = ({ t }) => { return t('title'); };\n", 'z.ts': "const x = { label: 'title' };\n", 'c/columns.test.tsx': "columns(1, key => key);\n" };
+  project(files, (run, get) => {
+    const { stdout, stderr } = run('cart.title', 'cart.head');
+    assert.equal(stderr, '');
+    for (const name of ['c/head.tsx', 'c/def.tsx', 'c/columns.tsx']) assert.equal(get(name), files[name].replaceAll("'title'", "'head'"));
+    for (const name of ['page.tsx', 'c/nav.ts', 'c/lost.tsx', 'z.ts']) assert.equal(get(name), files[name]);
+    assert.match(stdout, /Not changed.*\n {2}c\/lost\.tsx:1\n {2}c\/nav\.ts:1\n {2}page\.tsx:11\n$/);
+  });
+  // The other group is not there, so a person has to give it.
+  project(files, (run, get) => {
+    assert.match(run('cart.title', 'shop.head').stdout, /Not changed[\s\S]*c\/def\.tsx:1\n/);
+    assert.equal(get('c/def.tsx'), files['c/def.tsx']);
+  });
+  // The folders are groups too.
+  project({ 'm/en/set/my-list.json': '{"title":"A"}', 'm/de/set/my-list.json': '{"title":"B"}', 'a.tsx': head + "const t = useTranslations('set.myList');\nt('title');\n" }, (run, get) => {
+    assert.equal(run('set.my-list.title', 'set.my-list.head').stderr, '');
+    assert.match(get('a.tsx'), /t\('head'\)/);
+  });
+});

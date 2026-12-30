@@ -14,8 +14,9 @@ import { reusable } from '../lib/reuse.js';
 import { hasOriginals } from '../lib/pairs.js';
 import { ownPairs } from '../lib/originals.js';
 import { decode, encode } from '../lib/encoding.js';
-import { isIntl } from '../lib/intl.js';
-import { locate, movable, moveTo, hooked, ofSystem, pathFor, pathIn, readKeys, twoSided, withoutColon, renamable, renameCode, renameIn, spellings } from '../lib/rename.js';
+import { giversIn, isIntl, namesOf } from '../lib/intl.js';
+import { importsOf, readPassed } from '../lib/passed.js';
+import { groupsOf, locate, movable, moveTo, hooked, ofSystem, pathFor, pathIn, readKeys, twoSided, withoutColon, renamable, renameCode, renameIn, spellings } from '../lib/rename.js';
 import { hardcodedIssues, readCode, readFiles, readHardcoded } from '../lib/code.js';
 import { correct } from '../lib/rewrite.js';
 import { describeUse } from '../lib/given.js';
@@ -310,11 +311,14 @@ function rename(pairs, names, values, read, encodings, own) {
   const languages = [source, ...pairs.filter(pair => pair.source === source).map(pair => pair.target)];
   // Files with useTranslation() wait until it is known how the project writes its keys.
   const waiting = [], order = new Map();
-  let colon = true, intl = false;
+  const groups = groupsOf(source, pairs.find(pair => pair.source === source && pair.target !== source)?.target, other);
+  let colon = true, intl = false, passed = new Map();
+  const asked = new Map();
   // With next-intl, a function can get "t" from a file that knows its group.
   const asks = new RegExp('(?<![\\w$.])t(?:[A-Z]\\w*)?(?:\\.\\w+)?\\(\\s*["\'`](?:' + path.map((_, i) => path.slice(i).join('\\.')).join('|') + ')');
   const look = (file, before) => {
-    const result = renameCode(file, before, spelled, { format: formatOf(source), path, source, files: languages, node: sources.find(([name]) => name === source)[1], other, colon, intl, space }, target);
+    const result = renameCode(file, before, spelled, { format: formatOf(source), path, source, files: languages, node: sources.find(([name]) => name === source)[1], other, colon, intl, groups, passed: passed.get(file) }, target);
+    if (result.open?.size) asked.set(file, result.open);
     if (before.includes('\ufffd') && result.changed.length) { strange.push(...result.changed.map(({ line }) => [file, line])); return; }
     if (result.changed.length) texts.set(file, result.text);
     changed.push(...result.changed.map(one => [file, one.line, one.sure]));
@@ -330,7 +334,17 @@ function rename(pairs, names, values, read, encodings, own) {
     if (hooked(before) || own || asks.test(before)) waiting.push([file, before]);
     else look(file, before);
   });
+  // A component can get "t" from another one, and the names of its texts from a file beside it.
+  const modules = new Map();
+  if (intl) readFiles(values.code ?? ['.'], { skip: own.filter(Boolean) }, (file, text) => { if (/\.[cm]?[jt]sx?$/i.test(file) && !/\.(?:test|spec|stories)\.\w+$|(?:^|\/)(?:__tests__|__mocks__|tests?|e2e)\//.test(file)) modules.set(file, text); });
+  if (intl) passed = readPassed(modules, waiting.filter(([file, before]) => modules.has(file) && asks.test(before)).map(([file]) => file), giversIn);
   for (const [file, before] of waiting) look(file, before);
+  if (asked.size) {
+    const plain = file => file.replace(/\.[cm]?[jt]sx?$/, '').replace(/\/index$/, ''), imports = new Map([...modules].map(([file, text]) => [file, importsOf(text).map(plain)]));
+    const uses = (file, other) => imports.get(file)?.some(path => path && ('/' + plain(other)).endsWith('/' + path.replace(/^(?:\.\.?\/)+/, '')));
+    for (const [file, names] of asked) for (const [other, text] of modules) if (other !== file && [...names].some(name => text.includes(name)) && (uses(file, other) || uses(other, file)))
+      for (const name of names) for (const index of namesOf(text, name)) left.push([other, text.slice(0, index).split('\n').length]);
+  }
   for (const list of [changed, left, strange]) list.sort((a, b) => order.get(a[0]) - order.get(b[0]));
   // A language may not have the other file yet.
   for (const file of texts.keys()) mkdirSync(dirname(file), { recursive: true });
