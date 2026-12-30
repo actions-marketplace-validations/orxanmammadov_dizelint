@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { check, localeOf } from '../lib/check.js';
 import { isCatalogPath } from '../lib/pairs.js';
-import { findUses } from '../lib/usage.js';
+import { findUses, isTest } from '../lib/usage.js';
 import { readTexts } from '../lib/hardcoded.js';
 
 const codes = (source, target, options) => check(JSON.stringify(source), JSON.stringify(target), options).issues.map(issue => issue.code);
@@ -31,6 +31,18 @@ test('explanations and number systems', () => {
   assert.equal(localeOf('src/cn/app.json'), 'zh');
   assert.equal(localeOf('src/app.json'), undefined);
 });
+test('a variable may be printed more often', () => {
+  assert.deepEqual(codes({ a: '{count} comment | {count} comments' }, { a: '{count} комментарий | {count} комментария | {count} комментариев' }), []);
+  assert.deepEqual(codes({ a: '{count} comment | {count} comments' }, { a: '{count} 件' }), []);
+  assert.deepEqual(codes({ a: '{from} to {to}' }, { a: '{from} – {from}' }), ['placeholder']);
+  assert.deepEqual(codes({ a: '%s and %s' }, { a: '%s' }), ['placeholder']);
+  assert.deepEqual(codes({ a: '%s' }, { a: '%s %s' }), ['placeholder']);
+});
+test('discounts and examples', () => {
+  assert.deepEqual(codes({ a: 'Get 10% off' }, { a: '享受 9 折 优惠' }), []);
+  assert.deepEqual(codes({ a: 'Get 10% off' }, { a: '享受 8 折 优惠' }), ['number']);
+  assert.deepEqual(codes({ a: 'Eg: 11901 or so' }, { a: 'Например: 1000' }), []);
+});
 test('one to one is a hundred percent', () => {
   assert.deepEqual(codes({ a: 'It may not match 1:1' }, { a: 'Potser no coincideix al 100%' }), []);
   assert.deepEqual(codes({ a: 'It may not match 1:1' }, { a: 'Potser no coincideix al 90%' }), ['number']);
@@ -54,6 +66,15 @@ test('finds a translated link to another text', () => {
   for (const text of ['@:general.on', '@:general.off.', '@:general.off / @:general.on', 'Kapalı']) assert.deepEqual(link(text), [], text);
   for (const text of ['@: general.off', '@:general.of', '@:genel.kapalı', '@:general.off @:general.açık']) assert.deepEqual(link(text), ['placeholder'], text);
   assert.deepEqual(codes({ a: '@:other.off' }, { a: '@:other.on' }), []);
+});
+test('JavaFX, stories, other languages and bundles', () => {
+  const uses = findUses([['main.fxml', '<Label text="%cart.title"/><Label text="%close"/>'], ['lang/en-x-pirate/web.php', "<?php\nreturn ['hello' => 'Ahoy', 'bye' => 'Arr'];"], ['redoc.js', 't(e);' + 'x'.repeat(5000)]]);
+  assert.ok(uses.use(['cart.title'], 'strings.properties'));
+  assert.ok(uses.use(['close'], 'strings.properties'));
+  assert.equal(uses.use(['hello'], 'lang/en/web.php'), undefined);
+  assert.deepEqual(uses.places, []);
+  for (const path of ['label/stories.tsx', 'Input.story.vue', 'a.stories.ts', 'b_test.go']) assert.ok(isTest(path), path);
+  for (const path of ['src/history.ts', 'src/user-stories.ts.md', 'latest.js']) assert.ok(!isTest(path), path);
 });
 test('conditions of Angular are no texts', () => {
   const page = '<p>@if (can({ id: row.id, name: row.name }) && open(x)) { <b>Delete this row</b> }</p>{{ x }}';

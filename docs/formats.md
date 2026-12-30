@@ -76,6 +76,7 @@ XLIFF 1.2 and 2.0 (`.xlf`, `.xliff`), as Angular, Symfony and Xcode write them. 
 
 - `{0,number}` and `{0,choice,…}` count as `{0}`.
 - Java's MessageFormat prints everything after a single apostrophe as it is: `L'article {0}` shows `Larticle {0}`. This is reported if the file writes `''` in other texts, and `--fix` doubles the apostrophe.
+- `unused` and `rename` find `"%cart.title"` in the `.fxml` files of JavaFX.
 - Files in Latin-1 stay in Latin-1. New texts get escapes such as `\u011f` where the file has them.
 - In `.resx` files only texts are read, not images or the layout of windows.
 

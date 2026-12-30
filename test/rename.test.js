@@ -27,6 +27,13 @@ test('changes only the key in every format', () => {
   assert.equal(inFile('properties', 'cart.title = Cart\n', ['cart.title'], ['cart.head']), 'cart.head = Cart\n');
   assert.equal(inFile('resx', '<root>\n  <data name="title" xml:space="preserve"><value>T</value></data>\n</root>', ['title'], ['head']), '<root>\n  <data name="head" xml:space="preserve"><value>T</value></data>\n</root>');
 });
+test('changes JavaFX files', () => project({
+  'strings.properties': 'cart.title = Cart\ncart.titles = Carts\n', 'strings_tr.properties': 'cart.title = Sepet\ncart.titles = Sepetler\n', 'main.fxml': '<Label text="%cart.title"/><Label text="%cart.titles"/>\n',
+}, (run, read) => {
+  run('cart.title', 'cart.head');
+  assert.equal(read('main.fxml'), '<Label text="%cart.head"/><Label text="%cart.titles"/>\n');
+  assert.match(read('strings_tr.properties'), /cart\.head = Sepet/);
+}));
 test('takes plural forms along and moves to another group', () => {
   assert.equal(inFile('json', '{"n_one":"1","n_few":"2","n_other":"3","n_x":"4"}', ['n'], ['m']), '{"m_one":"1","m_few":"2","m_other":"3","n_x":"4"}');
   assert.deepEqual(JSON.parse(inFile('json', '{\n  "a": {\n    "b": "B"\n  },\n  "c": {\n    "d": "D"\n  }\n}', ['a', 'b'], ['c', 'e'])), { c: { d: 'D', e: 'B' } });
