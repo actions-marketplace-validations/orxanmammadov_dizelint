@@ -87,6 +87,9 @@ The code is not searched for the texts of `.po` and XLIFF files, because their o
 Files ending in `.yml` or `.yaml` are read as Rails, Symfony, vue-i18n and similar catalogs.
 
 - A language at the top, as in Rails (`tr:`), is not part of the keys. A Turkish file that still starts with `en:` is an error, because Rails would ignore its messages.
+- `config/locales/en.yml` can have its translations in a folder beside it, such as `config/locales/crowdin/de.yml`.
+- The next lines of a quoted text may start in the column of their key, as Ruby allows.
+- `unused` knows the views of Rails, `t(:title, scope: …)` and the subjects of mailers.
 - One text may stand in for a nested `one` and `other`, and the reverse. Each text must keep the variables.
 - `%{name}` and `%name%` are variables. Symfony choices such as `{0} None|{1} One|]1,Inf[ %count%` may differ in number.
 - Values are compared as text, so `yes` and `'yes'` are the same. A key without a value is a blank translation. Aliases and merge keys work.
