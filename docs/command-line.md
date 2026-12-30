@@ -193,7 +193,8 @@ Not changed. Look at these, as they may ask for the old key:
 - Use `cart:title` or `cart.title` when `title` is in the file `cart`.
 - `dizelint rename cart.title shop.heading` moves the text to the file `shop` beside it, in every language. This works with JSON, YAML, JavaScript, TypeScript and PHP files. The file `shop` has to be there in the original language.
 - In an `.xcstrings` file, a key that is the English text itself cannot change, as people would read the new one.
-- `.po` and `.xliff` files are left out, because their keys are the original texts.
+- With i18next, `useTranslation("cart")` tells that `t("title")` means `cart:title`. If the text moves to `shop`, the call becomes `t("shop:heading")` and the page loads both files: `useTranslation(["cart", "shop"])`. If `t` comes from somewhere else, the call is listed.
+- `.po` files work if they have names such as `cart.title` in place of the original texts. Compile the `.mo` files and collect the `.pot` file again afterwards. In `.xliff` files, the `id` or `resname` changes, and `@@cart.title` in the templates of Angular.
 - Findings in a baseline keep the old key, so run `dizelint accept` afterwards if the text has one.
 
 Commit your work first, so that `git diff` shows only the new name.

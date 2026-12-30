@@ -137,3 +137,58 @@ test('lists keys between other words', () => project({
 }, run => {
   assert.match(run('memo', 'note').stdout, /and 1 place in[\s\S]*Not changed.*\n {2}a\.test\.js:2\n {2}a\.test\.js:3\n {2}a\.test\.js:7\n {2}a\.test\.js:8\n {2}b\.js:2\n {2}b\.js:3\n$/);
 }));
+const cart = { 'l/en/cart.json': '{"title":"Cart","price":"P","n":{"a":"A","b":"B"}}', 'l/de/cart.json': '{"title":"Korb"}', 'l/en/shop.json': '{"title":"Shop"}', 'l/de/shop.json': '{"title":"Laden"}' };
+const from = "import { useTranslation } from 'react-i18next';\n";
+test('follows useTranslation to the right file', () => {
+  const files = { ...cart,
+    'a.tsx': from + "function A() { const { t } = useTranslation('cart');\nreturn t('title') + t('price') + t(open ? 'title' : 'price'); }\nfunction B() { const { t, i18n } = useTranslation(['cart', 'x'], { useSuspense: false });\nreturn t('title'); }\nfunction C() { const { t } = useTranslation('cart'); return t('price'); }\n",
+    'b.tsx': from + "const { t: tCart } = useTranslation('cart');\nconst { t } = useTranslation('shop');\ntCart('title'); t('title');\ntCart('title', { ns: 'x' });\n",
+    'g.tsx': from + "const { t } = useTranslation(['shop', 'cart']);\nt('cart:title');\n", 'h.tsx': from + "const { t } = useTranslation(['x', 'cart']);\nt('cart:title');\nt('title');\n",
+    'c.tsx': from + "const { t } = useTranslation('cart');\nconst columns = (t: TFunction) => [t('title')];\n",
+    'd.tsx': from + "const { t } = useTranslation('shop');\nt('title');\n",
+    'e.tsx': "import { serverSideTranslations } from 'next-i18next/serverSideTranslations';\nserverSideTranslations(locale, ['cart']);\n" + from + "const { t } = useTranslation('cart');\nt(`n.${x}`);\n",
+    'f.tsx': "import useTranslation from 'next-translate/useTranslation';\nconst { t } = useTranslation('cart');\nt('title');\n" };
+  project(files, (run, get) => {
+    const { stdout, stderr } = run('cart:title', 'shop:heading');
+    assert.equal(stderr, '');
+    assert.equal(get('a.tsx'), from + "function A() { const { t } = useTranslation(['cart', 'shop']);\nreturn t('shop:heading') + t('price') + t(open ? 'shop:heading' : 'price'); }\nfunction B() { const { t, i18n } = useTranslation(['cart', 'x', 'shop'], { useSuspense: false });\nreturn t('shop:heading'); }\nfunction C() { const { t } = useTranslation('cart'); return t('price'); }\n");
+    assert.equal(get('b.tsx'), from + "const { t: tCart } = useTranslation(['cart', 'shop']);\nconst { t } = useTranslation('shop');\ntCart('shop:heading'); t('title');\ntCart('title', { ns: 'x' });\n");
+    assert.equal(get('g.tsx'), files['g.tsx'].replace('cart:title', 'shop:heading'));
+    assert.equal(get('h.tsx'), from + "const { t } = useTranslation(['x', 'cart', 'shop']);\nt('shop:heading');\nt('title');\n");
+    for (const name of ['c.tsx', 'd.tsx', 'e.tsx', 'f.tsx']) assert.equal(get(name), files[name]);
+    assert.match(stdout, /Not changed[\s\S]*b\.tsx:5\n[\s\S]*c\.tsx:3\n[\s\S]*e\.tsx:2\n/);
+  });
+  project(files, (run, get) => {
+    assert.equal(run('cart:title', 'cart:heading').status, 0);
+    assert.match(get('a.tsx'), /useTranslation\('cart'\);\nreturn t\('heading'\)/);
+    assert.match(get('b.tsx'), /tCart\('heading'\); t\('title'\);/);
+    assert.equal(run('cart:n', 'shop:m').status, 0);
+    assert.match(get('e.tsx'), /useTranslation\(\['cart', 'shop'\]\);\nt\(`shop:m\.\$/);
+  });
+  project({ ...files, 'i18n.js': "i18n.init({ nsSeparator: false });" }, (run, get) => {
+    assert.match(run('cart:title', 'shop:heading').stdout, /Not changed[\s\S]*a\.tsx:3/);
+    assert.equal(get('a.tsx'), files['a.tsx']);
+  });
+});
+test('knows .po and .xliff files with keys', () => {
+  const po = (a, b) => 'msgid ""\nmsgstr "Language: x\\n"\n\n#: a.php:1\nmsgid "cart.title"\nmsgstr "' + a + '"\n\nmsgid "cart.price"\nmsgstr "' + b + '"\n';
+  for (const original of [true, false]) project({ ...(original && { 'l/en/LC_MESSAGES/m.po': po('Cart', 'Price') }), 'l/de/LC_MESSAGES/m.po': po('Korb', 'Preis'), 'l/fr/LC_MESSAGES/m.po': po('Panier', 'Prix'), 'a.php': "<?php echo _('cart.title'), __('cart.title');" }, (run, get) => {
+    const { stdout, stderr } = run('cart.title', 'cart.head');
+    assert.equal(stderr, '');
+    assert.match(stdout, original ? /in 3 language files and 2 places/ : /in 2 language files and 2 places/);
+    assert.equal(get('l/fr/LC_MESSAGES/m.po'), po('Panier', 'Prix').replace('"cart.title"', '"cart.head"'));
+    assert.match(run('cart.head', 'cart.price').stderr, /there already/);
+  });
+  project({ 'l/de.po': 'msgid "Save all"\nmsgstr "Alles speichern"\n\nmsgid "Close"\nmsgstr "Schließen"\n', 'a.py': '' }, run => assert.match(run('Close', 'action.close').stderr, /original texts in place of keys/));
+  const xlf = (to, unit) => '<xliff version="1.2"><file source-language="en" target-language="' + to + '" original="a"><body>\n' + unit + '\n</body></file></xliff>\n';
+  project({ 'messages.de.xlf': xlf('de', '<trans-unit id="cart.title" datatype="html"><source>Cart</source><target>Korb</target></trans-unit>'), 'a.html': '<h1 i18n="Head@@cart.title">Cart</h1>\n<b i18n="@@cart.title.x">X</b>\n' }, (run, get) => {
+    assert.match(run('cart.title', 'cart.head').stdout, /1 language file and 1 place/);
+    assert.match(get('messages.de.xlf'), /id="cart\.head" datatype="html"><source>Cart</);
+    assert.equal(get('a.html'), '<h1 i18n="Head@@cart.head">Cart</h1>\n<b i18n="@@cart.title.x">X</b>\n');
+  });
+  project({ 'translations/messages.de.xlf': xlf('de', '<trans-unit id="x1" resname="cart.title"><source>cart.title</source><target>Korb</target></trans-unit>'), 'a.html.twig': "{{ 'cart.title'|trans }}" }, (run, get) => {
+    assert.equal(run('cart.title', 'cart.head').stderr, '');
+    assert.match(get('translations/messages.de.xlf'), /id="x1" resname="cart\.head"><source>cart\.head</);
+    assert.equal(get('a.html.twig'), "{{ 'cart.head'|trans }}");
+  });
+});
