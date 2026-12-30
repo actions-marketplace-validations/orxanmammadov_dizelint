@@ -14,6 +14,7 @@ import { reusable } from '../lib/reuse.js';
 import { hasOriginals } from '../lib/pairs.js';
 import { ownPairs } from '../lib/originals.js';
 import { decode, encode } from '../lib/encoding.js';
+import { isIntl } from '../lib/intl.js';
 import { locate, movable, moveTo, hooked, ofSystem, pathFor, pathIn, readKeys, twoSided, withoutColon, renamable, renameCode, renameIn, spellings } from '../lib/rename.js';
 import { hardcodedIssues, readCode, readFiles, readHardcoded } from '../lib/code.js';
 import { correct } from '../lib/rewrite.js';
@@ -308,23 +309,29 @@ function rename(pairs, names, values, read, encodings, own) {
   const spelled = spellings(place, target, alone, other), changed = [], left = [], strange = [];
   const languages = [source, ...pairs.filter(pair => pair.source === source).map(pair => pair.target)];
   // Files with useTranslation() wait until it is known how the project writes its keys.
-  const waiting = [];
-  let colon = true;
+  const waiting = [], order = new Map();
+  let colon = true, intl = false;
+  // With next-intl, a function can get "t" from a file that knows its group.
+  const asks = new RegExp('(?<![\\w$.])t(?:[A-Z]\\w*)?(?:\\.\\w+)?\\(\\s*["\'`](?:' + path.map((_, i) => path.slice(i).join('\\.')).join('|') + ')');
   const look = (file, before) => {
-    const result = renameCode(file, before, spelled, { format: formatOf(source), path, source, files: languages, node: sources.find(([name]) => name === source)[1], other, colon }, target);
+    const result = renameCode(file, before, spelled, { format: formatOf(source), path, source, files: languages, node: sources.find(([name]) => name === source)[1], other, colon, intl, space }, target);
     if (before.includes('\ufffd') && result.changed.length) { strange.push(...result.changed.map(({ line }) => [file, line])); return; }
     if (result.changed.length) texts.set(file, result.text);
     changed.push(...result.changed.map(one => [file, one.line, one.sure]));
     left.push(...result.left.map(line => [file, line]));
   };
   readFiles(values.code ?? ['.'], { skip: [...pairs.flatMap(pair => [pair.source, pair.target]), ...own].filter(Boolean) }, (file, before) => {
+    order.set(file, order.size);
     // A report of this tool names every key.
     if (/"pointer"\s*:/.test(before)) return;
     if (before.includes('nsSeparator') && withoutColon(before)) colon = false;
-    if (hooked(before)) waiting.push([file, before]);
+    const own = isIntl(before);
+    if (own) intl = true;
+    if (hooked(before) || own || asks.test(before)) waiting.push([file, before]);
     else look(file, before);
   });
   for (const [file, before] of waiting) look(file, before);
+  for (const list of [changed, left, strange]) list.sort((a, b) => order.get(a[0]) - order.get(b[0]));
   // A language may not have the other file yet.
   for (const file of texts.keys()) mkdirSync(dirname(file), { recursive: true });
   for (const [file, text] of texts) writeFileSync(file, encoded.has(file) ? encode(text, encodings.get(file)) : text);
@@ -339,6 +346,7 @@ function rename(pairs, names, values, read, encodings, own) {
   if (sure.length) show(sure);
   if (unsure.length) { console.log('\nChanged too, but not in a call that translates. Make sure that they mean this text:'); show(unsure); }
   if (open.length) { console.log('\nNot changed. Look at these, as they may ask for the old key:'); show(open, 500); }
+  if ([...encoded.keys()].some(file => /\.po$/i.test(file))) console.log('\nCompile the .mo files again, as the program reads them and not the .po files.');
   if (!changed.length && !open.length) console.log('The code does not name this key. If another project does, change it there.');
   return 0;
 }

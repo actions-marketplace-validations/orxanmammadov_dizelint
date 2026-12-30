@@ -192,3 +192,33 @@ test('knows .po and .xliff files with keys', () => {
     assert.equal(get('a.html.twig'), "{{ 'cart.head'|trans }}");
   });
 });
+test('follows useTranslations of next-intl', () => {
+  const head = "import { useTranslations } from 'next-intl';\n", texts = '{"cart":{"title":"A","sub":"S"},"shop":{"x":"X","cart":{"title":"B"}}}';
+  const files = { 'l/en.json': texts, 'l/de.json': texts,
+    'a.tsx': head + "function A() { // don't {\n  const t = useTranslations('cart');\n  return <p>It's {t('title')} {t.rich('title', { b: x => <b>{x}</b> })} {t('sub')}</p>;\n}\nfunction B() { const t = useTranslations('shop'); return t('title') + t('cart.title'); }\nfunction C() { const t = useTranslations(); return t('cart.title'); }\n",
+    'b.tsx': "import { getTranslations } from 'next-intl/server';\nasync function B() {\n  const t = await getTranslations({ locale, namespace: 'cart' });\n  return t('title');\n}\n",
+    'c.tsx': "const C = ({ t }: { t: X }) => { return t('title'); };\n",
+    'd.tsx': head + "function D() { const t = useTranslations('cart'); const rows = [{ k: 'title' }];\nreturn rows.map(row => t(row.k)); }\n",
+    'e.tsx': head + "function E() {\n  const t = useTranslations('cart');\n  return t(open ? 'title' : 'sub');\n}\n" };
+  project(files, (run, get) => {
+    const { stdout, stderr } = run('cart.title', 'shop.heading');
+    assert.equal(stderr, '');
+    assert.equal(get('a.tsx'), files['a.tsx'].replace("useTranslations('cart');", "useTranslations('cart');\n  const tShop = useTranslations('shop');").replace("{t('title')} {t.rich('title'", "{tShop('heading')} {tShop.rich('heading'").replace("return t('cart.title')", "return t('shop.heading')"));
+    assert.equal(get('b.tsx'), files['b.tsx'].replace("'cart'", "'shop'").replace("'title'", "'heading'"));
+    for (const name of ['c.tsx', 'd.tsx', 'e.tsx']) assert.equal(get(name), files[name]);
+    assert.match(stdout, /Not changed.*\n {2}c\.tsx:1\n {2}d\.tsx:2\n {2}e\.tsx:4\n$/);
+  });
+  project(files, (run, get) => {
+    run('cart.title', 'cart.head.main');
+    assert.equal(get('a.tsx'), files['a.tsx'].replaceAll("t('title')} {t.rich('title'", "t('head.main')} {t.rich('head.main'").replace("return t('cart.title')", "return t('cart.head.main')"));
+    assert.match(get('e.tsx'), /t\(open \? 'head\.main' : 'sub'\)/);
+    run('cart', 'basket');
+    assert.match(get('e.tsx'), /useTranslations\('basket'\);\n {2}return t\(open \? 'head\.main'/);
+    assert.match(get('b.tsx'), /namespace: 'basket' \}\);\n {2}return t\('head\.main'\)/);
+  });
+  // A file for each group.
+  project({ 'l/en/cart.json': '{"title":"A"}', 'l/de/cart.json': '{"title":"B"}', 'a.tsx': head + "const t = useTranslations('cart');\nt('title');\n" }, (run, get) => {
+    assert.equal(run('cart.title', 'cart.head').stderr, '');
+    assert.equal(get('a.tsx'), head + "const t = useTranslations('cart');\nt('head');\n");
+  });
+});
