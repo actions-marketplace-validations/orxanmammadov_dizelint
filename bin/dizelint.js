@@ -559,6 +559,7 @@ async function run() {
   if (values.locale !== undefined && localeOf(values.locale) === undefined) throw new Error('Unknown locale ' + values.locale);
   const pairs = found?.pairs ?? findPairs(paths, values, read);
   const previous = values.baseline === undefined || command ? new Set() : baseline(read(values.baseline));
+  const isKnown = (...finding) => previous.size > 0 && previous.has(identity(...finding));
   const reports = [], entries = [], problems = new Set(), seen = new Set();
   if (command === 'unused') return unused(pairs, values, config, read, encodings, [configFile, values.baseline]);
   if (command === 'rename') return rename(pairs, subjects, values, read, encodings, [configFile, values.baseline]);
@@ -592,7 +593,7 @@ async function run() {
       if (loaded !== source) { base = read(source); loaded = source; }
       const options = { format: formatFor(source, target), syntax: values.syntax, sourceLocale: localeOf(sourceLocale ?? source),
         locale: localeOf(values.locale ?? locale ?? target) };
-      const wanted = found => found.filter(i => selected.includes(i.code) && !previous.has(identity(source, target, i, locale)));
+      const wanted = found => found.filter(i => selected.includes(i.code) && !isKnown(source, target, i, locale));
       const text = absent ? emptyCatalog[options.format] : read(target);
       // --fix may have changed another language of the same file.
       if (source === target) base = text;
@@ -619,7 +620,7 @@ async function run() {
         }
         if (count + left) console.error('DizeLint — removed ' + count + ' unknown keys from ' + clean(target) + (left ? ', ' + left + ' need a change by hand' : ''));
       }
-      known += result.issues.filter(i => selected.includes(i.code) && previous.has(identity(source, target, i, locale))).length;
+      known += result.issues.filter(i => selected.includes(i.code) && isKnown(source, target, i, locale)).length;
       entries.push({ label: locale ?? localeOf(target) ?? target, result });
       // A key repeated in the source is one finding, not one per language.
       const issues = wanted(absent ? [absentFile] : result.issues).filter(i => !repeats(seen, source, i));
@@ -637,7 +638,7 @@ async function run() {
   if (history && selected.includes('outdated')) for (const [source, targets] of past) {
     const found = findOutdated(source, targets, { read, decode: (data, format) => decode(data, format).text, since: values.since });
     for (const { target, options, report, label } of targets)
-      old.push(...(found.get(options) ?? []).filter(i => !previous.has(identity(source, target, i, report.locale))).map(issue => ({ source, label, issue, report })));
+      old.push(...(found.get(options) ?? []).filter(i => !isKnown(source, target, i, report.locale)).map(issue => ({ source, label, issue, report })));
   }
   if (values.judge !== undefined && old.length) {
     const same = judge(values.judge, old.map(({ issue }) => issue)), hidden = old.filter(({ issue }) => same(issue));
@@ -648,7 +649,7 @@ async function run() {
   if (old.length && values.strict) failed = true;
   const origin = folder && uses ? readSources(sources, read) : [], ignored = ignoring(values.ignore);
   if (folder && uses) for (const { source, file, issues } of [...uses.codeIssues(origin, ignored), ...inCode ? hardcodedIssues(folder, origin, { skip: [...catalogs, values.baseline, configFile].filter(Boolean), ignored }) : []]) {
-    const found = issues.filter(i => selected.includes(i.code) && !previous.has(identity(source, file, i)));
+    const found = issues.filter(i => selected.includes(i.code) && !isKnown(source, file, i));
     if (!found.length) continue;
     if (found.some(i => values.strict || i.severity === 'error')) failed = true;
     reports.push({ source, target: file, checked: 0, issues: found });

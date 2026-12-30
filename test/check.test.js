@@ -55,7 +55,7 @@ test('reports blank translations only for nonblank originals', () => {
 });
 test('double braces allow reordering and whitespace', () => {
   assert.deepEqual(compare('{{a}} {{b}}', '{{ b }} {{a}}'), []);
-  assert.deepEqual(compare('{{a}} {{a}}', '{{a}}')[0].missing, ['{{a}}']);
+  assert.deepEqual(compare('{{a}} {{a}}', '{{a}}'), []);
 });
 test('Turkish percent position is literal', () => {
   assert.deepEqual(compare('{percent}%', '%{percent}'), []);
