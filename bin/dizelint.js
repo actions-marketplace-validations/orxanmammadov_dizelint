@@ -14,7 +14,7 @@ import { reusable } from '../lib/reuse.js';
 import { hasOriginals } from '../lib/pairs.js';
 import { ownPairs } from '../lib/originals.js';
 import { decode, encode } from '../lib/encoding.js';
-import { locate, pathFor, renamable, renameCode, renameIn, spellings } from '../lib/rename.js';
+import { locate, movable, moveTo, ofSystem, pathFor, pathIn, renamable, renameCode, renameIn, spellings } from '../lib/rename.js';
 import { hardcodedIssues, readCode, readFiles, readHardcoded } from '../lib/code.js';
 import { correct } from '../lib/rewrite.js';
 import { describeUse } from '../lib/given.js';
@@ -258,7 +258,9 @@ function rename(pairs, names, values, read, encodings, own) {
   if (values.code?.includes('none')) throw new Error('"rename" needs the code');
   const paths = [...new Set(pairs.map(pair => pair.source))], sources = readSources(paths.filter(renamable), read), found = locate(sources, old);
   if (!found.length) throw new Error('No text has the key ' + old + (paths.some(path => !renamable(path)) ? '. Files with their original texts, such as .po, have no other keys' : ''));
-  if (found.length > 1) {
+  // Apple keeps the plural forms of a text in a second file.
+  const apple = found.every(one => /\.strings(?:dict)?$/i.test(one.source) && one.source.replace(/\.\w+$/, '') === found[0].source.replace(/\.\w+$/, ''));
+  if (found.length > 1 && !apple) {
     const files = found.map(one => one.source.split('/').at(-1).replace(/\.\w+$/, '')), single = new Set(files).size === files.length;
     // The folder that holds a language and its translations.
     let folder = dirname(found[0].source);
@@ -266,40 +268,66 @@ function rename(pairs, names, values, read, encodings, own) {
     throw new Error(old + ' is in ' + found.map(one => one.source).join(' and ') + '. ' + (single ? 'Name one of them, as in "' + files[0] + '.' + old + '"' : 'Name the folder of one of them behind the keys, as in "dizelint rename ' + old + ' ' + now + ' ' + folder + '"'));
   }
   const [place] = found, { source, path, space } = place;
-  if (space && !now.startsWith(space)) throw new Error('The text is in ' + source + ', so the new key has to start with ' + space + ' too');
-  const target = pathFor(path, now.slice(space.length)), texts = new Map(), encoded = new Map();
-  for (const pair of [{ source, target: source }, ...pairs.filter(pair => pair.source === source && !pair.absent)]) {
+  if (ofSystem(source)) throw new Error('iOS asks for the keys in ' + source + ' itself, so they cannot change');
+  if (/%/.test(old)) throw new Error('The code builds the key ' + old + ' from values, so it has to be changed by hand');
+  // "shop:title" is the text "title" in the file "shop" beside this one.
+  let other, start = space;
+  if (!(space && now.startsWith(space))) for (const [name] of sources) {
+    const own = name !== source && dirname(name) === dirname(source) && movable(name) && formatOf(name) === formatOf(source) && (space ? [':', '.', '/'] : [':']).map(sign => name.split('/').at(-1).replace(/\.\w+$/, '') + sign).find(text => now.startsWith(text));
+    if (own) [other, start] = [name, own];
+  }
+  if (!other && space && !now.startsWith(space)) throw new Error('The text is in ' + source + ', so the new key has to start with ' + space + ' or with the name of another file in ' + dirname(source));
+  const texts = new Map(), encoded = new Map();
+  const target = other ? pathIn(sources.find(([name]) => name === other)[1], now.slice(start.length)) : pathFor(path, now.slice(space.length));
+  const beside = new Map(pairs.filter(pair => pair.source === other).map(pair => [labelOf(pair), pair])), wanted = new Set(found.map(one => one.source));
+  for (const pair of [...[...wanted].map(source => ({ source, target: source })), ...pairs.filter(pair => wanted.has(pair.source) && !pair.absent)]) {
+    const { source } = pair;
     if (texts.has(pair.target)) continue;
     const before = read(pair.target), locale = pair.locale ?? localeOf(pair.target);
     try {
-      const after = renameIn(before, { format: formatFor(source, pair.target), syntax: values.syntax, locale, sourceLocale: locale }, path, target);
+      const options = { format: formatFor(source, pair.target), syntax: values.syntax, locale, sourceLocale: locale };
+      if (other) {
+        const file = pair.target === source ? other : beside.get(labelOf(pair))?.target, here = file !== undefined && isFile(file);
+        const moved = moveTo(before, here ? read(file) : emptyCatalog[options.format] + '\n', pair.target === source ? undefined : texts.get(other), options, path, target);
+        if (!moved) continue;
+        if (file === undefined) throw new ManualEdit('there is no ' + other + ' in this language');
+        for (const [name, text] of [[pair.target, moved[0]], [file, moved[1]]]) { texts.set(name, text); encoded.set(name, true); }
+        continue;
+      }
+      const after = renameIn(before, options, path, target);
       if (after !== null) { texts.set(pair.target, after); encoded.set(pair.target, true); }
     } catch (error) {
       if (!(error instanceof ManualEdit || error instanceof CatalogError)) throw error;
       throw new Error(pair.target + ' — ' + (error instanceof CatalogError ? error.line + ' ' + error.detail : error.message) + '. Nothing was changed');
     }
   }
-  const files = texts.size, alone = !space || locate(sources.filter(([name]) => name !== source), path.join('.')).length === 0;
-  const spelled = spellings(place, target, alone), changed = [], left = [], strange = [];
+  if (apple && locate(sources.filter(([name]) => name.replace(/\.\w+$/, '') === source.replace(/\.\w+$/, '')), now).length) throw new Error(now + ' is there already. Nothing was changed');
+  const files = texts.size, alone = !space || locate(sources.filter(([name]) => !wanted.has(name)), path.join('.')).length === 0;
+  const spelled = spellings(place, target, alone, other), changed = [], left = [], strange = [];
+  const languages = [source, ...pairs.filter(pair => pair.source === source).map(pair => pair.target)];
   readFiles(values.code ?? ['.'], { skip: [...pairs.flatMap(pair => [pair.source, pair.target]), ...own].filter(Boolean) }, (file, before) => {
     // A report of this tool names every key.
     if (/"pointer"\s*:/.test(before)) return;
-    const result = renameCode(file, before, spelled, { format: formatOf(source), path }, target);
+    const result = renameCode(file, before, spelled, { format: formatOf(source), path, source, files: languages, node: sources.find(([name]) => name === source)[1] }, target);
     if (before.includes('\ufffd') && result.changed.length) { strange.push(...result.changed.map(({ line }) => [file, line])); return; }
     if (result.changed.length) texts.set(file, result.text);
     changed.push(...result.changed.map(one => [file, one.line, one.sure]));
     left.push(...result.left.map(line => [file, line]));
   });
+  // A language may not have the other file yet.
+  for (const file of texts.keys()) mkdirSync(dirname(file), { recursive: true });
   for (const [file, text] of texts) writeFileSync(file, encoded.has(file) ? encode(text, encodings.get(file)) : text);
-  const n = (value, one, many) => value.toLocaleString('en') + ' ' + (value === 1 ? one : many), show = (list, most = 20) => {
+  const n = (value, one, many) => value.toLocaleString('en') + ' ' + (value === 1 ? one : many), show = (places, most = 20) => {
+    // One line can name the key twice.
+    const list = [...new Map(places.map(place => [place[0] + ':' + place[1], place])).values()];
     for (const [file, line] of list.slice(0, most)) console.log('  ' + clean(file + ':' + line));
     if (list.length > most) console.log('  … and ' + (list.length - most) + ' more');
   };
-  const sure = changed.filter(([,, sure]) => sure), other = changed.filter(([,, sure]) => !sure), open = [...left, ...strange];
+  const sure = changed.filter(([,, sure]) => sure), unsure = changed.filter(([,, sure]) => !sure), open = [...left, ...strange];
   console.log(clean(old) + ' is ' + clean(now) + ' now, in ' + n(files, 'language file', 'language files') + ' and ' + n(changed.length, 'place', 'places') + ' in the code.');
   if (sure.length) show(sure);
-  if (other.length) { console.log('\nChanged too, but not in a call that translates. Make sure that they mean this text:'); show(other); }
-  if (open.length) { console.log('\nNot changed. Look at these, as they may ask for the old key:'); show(open); }
+  if (unsure.length) { console.log('\nChanged too, but not in a call that translates. Make sure that they mean this text:'); show(unsure); }
+  if (open.length) { console.log('\nNot changed. Look at these, as they may ask for the old key:'); show(open, 500); }
   if (!changed.length && !open.length) console.log('The code does not name this key. If another project does, change it there.');
   return 0;
 }

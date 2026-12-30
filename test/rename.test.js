@@ -47,7 +47,8 @@ test('renames in every language and in the code', () => project({
   assert.equal(get('src/a.js'), "t('cart.heading')\nconst menu = { label: 'cart.heading' };\nt(`cart.${part}`);\nconst title = cart.title;\nt('cart.titles');\n");
   // A whole group, and what built keys leave open.
   const group = run('cart', 'basket').stdout;
-  assert.match(group, /Not changed[\s\S]*src\/a\.js:3/);
+  assert.match(group, /Changed too[\s\S]*src\/a\.js:3\n/);
+  assert.match(get('src/a.js'), /t\(`basket\.\$\{part\}`\);/);
   assert.match(get('src/a.js'), /^t\('basket\.heading'\)/);
   assert.match(run('nothing', 'x').stderr, /No text has the key nothing/);
   const before = get('locales/en.json');
@@ -58,7 +59,7 @@ test('knows names of files and members', () => {
   project({ 'lang/en/cart.php': "<?php return ['title' => 'Cart'];", 'lang/tr/cart.php': "<?php return ['title' => 'Sepet'];", 'lang/en/shop.php': "<?php return ['title' => 'Shop'];", 'lang/tr/shop.php': "<?php return ['title' => 'Mağaza'];",
     'app/a.blade.php': "{{ __('cart.title') }} {{ __('shop.title') }} <input name='title'>" }, (run, get) => {
     assert.match(run('title', 'head').stderr, /cart\.php and .*shop\.php\. Name one of them, as in "cart\.title"/);
-    assert.match(run('cart.title', 'shop.head').stderr, /has to start with cart\./);
+    assert.match(run('cart.title', 'shop.title').stderr, /there already/);
     assert.equal(run('cart.title', 'cart.head').status, 0);
     assert.equal(get('app/a.blade.php'), "{{ __('cart.head') }} {{ __('shop.title') }} <input name='title'>");
     assert.match(get('lang/tr/cart.php') + get('lang/tr/shop.php'), /'head' => 'Sepet'.*'title' => 'Mağaza'/);
@@ -75,3 +76,64 @@ test('knows names of files and members', () => {
     assert.equal(get('app/src/main/res/layout/a.xml'), '<TextView android:text="@string/head" android:id="@+id/title" />');
   });
 });
+test('moves a text to another file', () => {
+  project({ 'locales/en/cart.json': '{\n  "title": "Cart",\n  "n_one": "1",\n  "n_other": "2"\n}\n', 'locales/en/shop.json': '{\n  "a": "A",\n  "group": {\n    "b": "B"\n  }\n}\n',
+    'locales/tr/cart.json': '{\n  "title": "Sepet"\n}\n', 'locales/tr/shop.json': '{\n  "a": "A1"\n}\n', 'locales/de/cart.json': '{\n  "title": "Korb",\n  "n_other": "2d"\n}\n',
+    'src/a.js': "t('cart:title');\nt('title');\nt('cart:n', { count });\n" }, (run, get) => {
+    const { stdout, stderr } = run('cart:title', 'shop:group.heading');
+    assert.equal(stderr, '');
+    assert.match(stdout, /now, in 6 language files and 1 place in the code\.\n {2}src\/a\.js:1\n\nNot changed.*\n {2}src\/a\.js:2\n/);
+    assert.deepEqual(JSON.parse(get('locales/en/shop.json')), { a: 'A', group: { b: 'B', heading: 'Cart' } });
+    assert.equal(get('locales/en/cart.json'), '{\n  "n_one": "1",\n  "n_other": "2"\n}\n');
+    assert.deepEqual([JSON.parse(get('locales/tr/cart.json')), JSON.parse(get('locales/tr/shop.json')), JSON.parse(get('locales/de/shop.json'))], [{}, { a: 'A1', group: { heading: 'Sepet' } }, { group: { heading: 'Korb' } }]);
+    assert.equal(run('cart.n', 'shop.count').status, 0);
+    assert.deepEqual(JSON.parse(get('locales/de/shop.json')).count_other, '2d');
+    assert.match(get('src/a.js'), /t\('shop:group\.heading'\);\nt\('title'\);\nt\('shop:count'/);
+    assert.match(run('shop.a', 'news.a').stderr, /name of another file in locales\/en/);
+  });
+  project({ 'l/en/a.json': '{"x.y":"X","x.z":"Z"}', 'l/de/a.json': '{"x.y":"Xd"}', 'l/en/b.json': '{"p.q":"P"}', 'l/de/b.json': '{"p.q":"Pd"}', 'a.js': '' }, (run, get) => {
+    assert.equal(run('a:x.y', 'b:x.w').status, 0);
+    assert.deepEqual([JSON.parse(get('l/de/a.json')), JSON.parse(get('l/de/b.json'))], [{}, { 'p.q': 'Pd', 'x.w': 'Xd' }]);
+  });
+  project({ 'lang/en/cart.php': "<?php\n\nreturn [\n    'title' => 'Cart',\n    'x' => 'X',\n];\n", 'lang/tr/cart.php': "<?php\n\nreturn [\n    'title' => 'Sepet',\n];\n", 'lang/en/shop.php': "<?php\n\nreturn [\n    'a' => 'A',\n];\n", 'lang/tr/shop.php': "<?php\n\nreturn [\n    'a' => 'A1',\n];\n",
+    'app/a.blade.php': "{{ __('cart.title') }}" }, (run, get) => {
+    assert.equal(run('cart.title', 'shop.title').status, 0);
+    assert.equal(get('lang/tr/shop.php'), "<?php\n\nreturn [\n    'a' => 'A1',\n    'title' => 'Sepet',\n];\n");
+    assert.equal(get('lang/tr/cart.php'), "<?php\n\nreturn [\n];\n");
+    assert.equal(get('app/a.blade.php'), "{{ __('shop.title') }}");
+  });
+});
+test('knows the files of Apple', () => {
+  const unit = value => ({ stringUnit: { state: 'translated', value } });
+  const catalog = JSON.stringify({ sourceLanguage: 'en', strings: { 'cart.title': { localizations: { en: unit('Cart'), tr: unit('Sepet') } }, 'Save': { localizations: { tr: unit('Kaydet') } }, 'cart.other': { localizations: { en: unit('O') } } }, version: '1.0' }, null, 2);
+  project({ 'App/Localizable.xcstrings': catalog, 'App/A.swift': 'Text("cart.title")\nlet key = "cart.title"\nText("Save")\n', 'App/B.m': 'NSLocalizedString(@"cart.title", nil);\n' }, (run, get) => {
+    const { stdout } = run('cart.title', 'basket.title');
+    assert.match(stdout, /in 1 language file and 3 places[\s\S]*A\.swift:1\n {2}App\/B\.m:1\n\nChanged too[\s\S]*A\.swift:2\n$/);
+    assert.equal(get('App/Localizable.xcstrings'), catalog.replace('"cart.title"', '"basket.title"'));
+    assert.match(run('Save', 'action.save').stderr, /key is the original text itself.*Nothing was changed/);
+    assert.match(run('basket.title', 'cart.other').stderr, /there already/);
+  });
+  const dict = other => '<?xml version="1.0"?>\n<plist version="1.0">\n<dict>\n\t<key>items</key>\n\t<dict>\n\t\t<key>NSStringLocalizedFormatKey</key>\n\t\t<string>%#@items@</string>\n\t\t<key>items</key>\n\t\t<dict>\n\t\t\t<key>NSStringFormatSpecTypeKey</key>\n\t\t\t<string>NSStringPluralRuleType</string>\n\t\t\t<key>NSStringFormatValueTypeKey</key>\n\t\t\t<string>d</string>\n\t\t\t<key>other</key>\n\t\t\t<string>' + other + '</string>\n\t\t</dict>\n\t</dict>\n</dict>\n</plist>\n';
+  project({ 'en.lproj/L.stringsdict': dict('%d items'), 'tr.lproj/L.stringsdict': dict('%d öğe'), 'en.lproj/L.strings': '"items" = "%d items";\n"b" = "B";\n', 'tr.lproj/L.strings': '"items" = "%d öğe";\n', 'A.swift': 'String(localized: "items")\n' }, (run, get) => {
+    assert.match(run('items', 'b').stderr, /there already/);
+    assert.match(run('items', 'things').stdout, /in 4 language files and 1 place/);
+    assert.equal(get('tr.lproj/L.stringsdict'), dict('%d öğe').replace('\t<key>items</key>', '\t<key>things</key>'));
+    assert.equal(get('tr.lproj/L.strings'), '"things" = "%d öğe";\n');
+  });
+});
+test('follows a group and built keys', () => project({
+  'l/en.json': '{"memo":{"less":"Less","more":"More","view":{"list":"List"}},"set":{"member":{"label":"M"}},"other":"O"}', 'l/de.json': '{"memo":{"less":"Weniger"}}', 'c.ts': "import en from './l/en.json';\nen.memo.less; item.memo;\n", 'b.tsx': "const t = useTranslations('memo');\n",
+  'a.js': "t(open ? 'memo.less' : 'memo.more');\nt(`memo.view.${kind}`);\nt('memo.' + name);\nconst file = 'memo.txt', kind = 'memo';\nt(`set.${part}.label`);\nt(`memo.vi${rest}`);\n"
+}, (run, get) => {
+  assert.match(run('other', 'last').stdout, /does not name this key/);
+  assert.match(run('memo', 'note.text').stdout, /and 6 places[\s\S]*b\.tsx:1\n[\s\S]*a\.js:1\n[\s\S]*a\.js:2\n {2}a\.js:3\n[\s\S]*Not changed[\s\S]*c\.ts:2\n$/);
+  assert.equal(get('a.js'), "t(open ? 'note.text.less' : 'note.text.more');\nt(`note.text.view.${kind}`);\nt('note.text.' + name);\nconst file = 'memo.txt', kind = 'memo';\nt(`set.${part}.label`);\nt(`note.text.vi${rest}`);\n");
+  assert.match(run('set.member.label', 'set.member.name').stdout, /Not changed[\s\S]*a\.js:5\n$/);
+}));
+test('lists keys between other words', () => project({
+  'l/en.json': '{"memo":{"less":"Less","name":"Name"}}', 'l/de.json': '{"memo":{"less":"Weniger"}}',
+  'a.test.js': "t('memo.less');\nfind('Set to memo.less');\nfind(/^memo\\.less$/);\nconst memo = {}; memo.name;\nfind(`${memo.name} x`);\nopen('memo.txt now');\nfind('memo.less:2');\nfind('a: memo.${}');\n",
+  'b.js': "import de from './l/de.json';\nde.memo.less;\nfind(/^memo\\.less$/);\n"
+}, run => {
+  assert.match(run('memo', 'note').stdout, /and 1 place in[\s\S]*Not changed.*\n {2}a\.test\.js:2\n {2}a\.test\.js:3\n {2}a\.test\.js:7\n {2}a\.test\.js:8\n {2}b\.js:2\n {2}b\.js:3\n$/);
+}));

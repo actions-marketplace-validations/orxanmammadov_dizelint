@@ -30,7 +30,7 @@ In a pull request, the action names the languages that still have the old text. 
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: orxanmammadov/dizelint@v0.36.0
+      - uses: orxanmammadov/dizelint@v0.37.0
         with:
           directory: locales
           outdated: 'true'
