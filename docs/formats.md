@@ -23,12 +23,18 @@ Files ending in `.arb` work everywhere, including the browser page and `--fix`.
 
 In `.arb` and all other ICU messages, a language may use only the plural branches it needs. `{n, plural, =1 {one day} other {# days}}` may become `{n} gün`, but dropping the printed number is an error.
 
+## JSON files of slang
+
+The Flutter package slang writes settings behind a key, as in `days(plural, param=n)`. DizeLint knows them, leaves out the notes under keys such as `@days` and the files `_missing_translations*.json` and `_unused_translations*.json`, and finds `t.days(n: 3)` in the code.
+
+In slang and vue-i18n, `@:general.off` prints the text of another key. A translation may write its own text there, but a translated `@:` is an error.
+
 ## Android resources
 
 `values/strings.xml` is compared with `values-tr/strings.xml`, `values-pt-rBR/strings.xml` or `values-b+sr+Latn/strings.xml`, in every module of a project. The `values` folder is taken as English. Set `--source-language` if it is not.
 
 - `<string>`, `<plurals>` and `<string-array>` are checked. Other resources, `translatable="false"` and folders such as `values-night` are left out.
-- Variables such as `%1$s` and `%,d` may move and repeat. A plural form for a single number may leave the number out.
+- Variables such as `%1$s` and `%,d` may move and repeat. `{{Name}}` is plain text. A plural form for a single number may leave the number out.
 - Android shows the `values` text when a translation is missing. Use `--only placeholder,type,blank,plural,tag` to look for broken translations first.
 
 ## Apple .strings, .stringsdict and .xcstrings files

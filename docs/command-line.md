@@ -32,7 +32,7 @@ To work on a checkout of this repository, run `npm ci`, `npm test` and `node bin
 
 - `dizelint.config.json` with the folders it found and the rules for broken texts. When it finds the code that shows these texts, the settings get `"code"` too, so [missing keys](#find-keys-that-the-source-lacks) and [unfilled variables](#find-variables-that-the-code-never-fills-in) are part of the check. `--code none` leaves the code out. Missing translations are not among them, because every new text would fail the check until all languages have it. Add `"missing"` to `only` if you want that.
 - `dizelint.baseline.json` with the problems that you already have, one per line. Only new ones are reported.
-- `.github/workflows/translations.yml`, which checks every pull request. It is left out for projects on other hosts.
+- `.github/workflows/translations.yml`, which checks every pull request. If another workflow has that name already, it is called `dizelint.yml`. It is left out for projects on other hosts.
 
 Existing files are never overwritten. `dizelint accept` writes the baseline again with all current findings, for example after a false alarm. To remove DizeLint, delete the three files.
 

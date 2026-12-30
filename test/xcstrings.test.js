@@ -69,7 +69,7 @@ test('--fix corrects all languages of one file, and a baseline keeps them apart'
   const report = p.run('bin/dizelint.js', ['App/L.xcstrings', '--format', 'json']);
   assert.deepEqual(JSON.parse(report.stdout).map(r => [r.locale, r.issues.length]), [['az', 2], ['tr', 1]]);
   p.write('b.json', JSON.stringify(JSON.parse(report.stdout).filter(r => r.locale === 'az')));
-  assert.match(p.run('bin/dizelint.js', ['App/L.xcstrings', '--baseline', 'b.json']).stdout, /\(az\) · 2 checked · 0 findings\n.*\(tr\) · 2 checked · 1 findings/);
+  assert.match(p.run('bin/dizelint.js', ['App/L.xcstrings', '--baseline', 'b.json']).stdout, /\(az\) · 2 checked · 0 findings\n.*\(tr\) · 2 checked · 1 finding\b/);
   assert.equal(p.run('bin/dizelint.js', ['App', '--fix']).status, 1);
   assert.equal(p.read('App/L.xcstrings'), text.replace('%s', '%@').replace('%d', '%@'));
 });

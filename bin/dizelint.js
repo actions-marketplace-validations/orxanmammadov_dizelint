@@ -25,7 +25,7 @@ import { question, readAnswer } from '../lib/meaning.js';
 import { spawnSync } from 'node:child_process';
 import { lastUses } from '../lib/evidence.js';
 import { countTranslations, findUnused, mostUnused, removeFromSource, removeFromTarget } from '../lib/unused.js';
-import { codeFolders, findFolders, overview, setupReport, toBaseline, usesGitHub, usesGitLab, workflow, WORKFLOW } from '../lib/start.js';
+import { codeFolders, findFolders, overview, setupReport, toBaseline, usesGitHub, usesGitLab, workflow, workflowPath } from '../lib/start.js';
 import { gitlabJob, toGitLab } from '../lib/gitlab.js';
 import { excerpts, findOutdated, groupOutdated } from '../lib/history.js';
 
@@ -160,6 +160,7 @@ async function unused(pairs, values, config, read, encodings, own) {
   if (!uses.size) throw new Error('No code found here. Run it in the main folder of the project');
   const optionsOf = pair => ({ format: formatOf(pair.source), syntax: values.syntax, locale: pair.locale ?? localeOf(pair.target), sourceLocale: values['source-language'] ?? localeOf(pair.source) });
   const trees = readSources(paths, read), n = value => value.toLocaleString('en');
+  if (!trees.length) throw new Error('"unused" has nothing to do for these files. Django, Angular and other tools collect the texts from the code themselves');
   let found = trees.map(([path, node]) => findUnused(path, node, uses));
   const total = found.reduce((sum, one) => sum + one.total, 0), all = found.reduce((sum, one) => sum + one.texts.length, 0);
   if (mostUnused(found)) throw new Error('The code here uses only ' + n(total - all) + ' of ' + n(total) + ' texts, so the rest of it is probably in another folder or project. Name it with --code, once for each folder');
@@ -509,7 +510,7 @@ async function run() {
   if (values.version) { console.log(version()); return 0; }
   // A folder may have the name of a command.
   const command = ['init', 'accept', 'unused', 'hardcoded', 'rename', 'fill', 'export', 'import'].includes(positionals[0]) && !existsSync(positionals[0]) ? positionals.shift() : undefined;
-  const plain = !command && !positionals.length && process.argv.length === 2;
+  const plain = !command && !positionals.length && (process.argv.length === 2 || process.argv.slice(2).join() === '--fix');
   const encodings = new Map();
   const read = file => {
     const data = readFileSync(file);
@@ -663,6 +664,7 @@ async function run() {
     for (const [source, targets] of past) for (const { target, options, label, issues } of targets) languages.set(label, [...languages.get(label) ?? [], { source, target, options, issues }]);
     let ready = 0;
     for (const [label, files] of languages) ready += reusable(files.map(file => ({ ...file, sourceText: read(file.source), targetText: read(file.target) })), label).length;
+    if (fixed) console.log('Corrected ' + (fixed === 1 ? '1 text' : fixed.toLocaleString('en') + ' texts') + '. Review the difference before you commit it.\n');
     console.log(overview({ entries, found: all, sources: [...sources], texts, ready }).split('\n').map(clean).join('\n'));
     // Missing texts are normal at a first look.
     failed = all.some(({ issue }) => issue.severity === 'error' && !['missing', 'blank'].includes(issue.code));
@@ -675,7 +677,7 @@ async function run() {
     // One changed source text is one entry below, not one per language.
     const { source } = report, issues = report.issues.filter(i => i.code !== 'outdated');
     if (folders && !issues.length) continue;
-    console.log('DizeLint · ' + clean(report.target) + (report.locale ? ' (' + clean(report.locale) + ')' : '') + ' · ' + report.checked + ' checked · ' + issues.length + ' findings');
+    console.log('DizeLint · ' + clean(report.target) + (report.locale ? ' (' + clean(report.locale) + ')' : '') + ' · ' + report.checked + ' checked · ' + issues.length + (issues.length === 1 ? ' finding' : ' findings'));
     for (const issue of issues) {
       // GitHub cannot annotate a file that does not exist.
       const file = issue.side === 'source' || (issue.absent && values.format === 'github') ? source : report.target;
@@ -722,12 +724,13 @@ async function run() {
         syntax: values.syntax === 'auto' ? undefined : values.syntax, code: none ? undefined : folder, only: selected, strict: values.strict, baseline: total ? file : undefined };
       writeFileSync('dizelint.config.json', JSON.stringify(settings, null, 2) + '\n');
       if (total) { writeFileSync(file, toBaseline(reports)); written.push(file); }
-      if (github && !existsSync(WORKFLOW)) {
+      const place = github && workflowPath();
+      if (place && !existsSync(place)) {
         mkdirSync('.github/workflows', { recursive: true });
-        writeFileSync(WORKFLOW, workflow);
-        written.push(WORKFLOW);
+        writeFileSync(place, workflow);
+        written.push(place);
       }
-      console.log(setupReport({ folders: settings.folders, code: settings.code, known: total, written, github, job: usesGitLab() && gitlabJob(version()) }).split('\n').map(clean).join('\n'));
+      console.log(setupReport({ folders: settings.folders, code: settings.code, known: total, written, github, place, job: usesGitLab() && gitlabJob(version()) }).split('\n').map(clean).join('\n'));
     }
     for (const problem of problems) console.error('DizeLint — ' + clean(problem));
     if (problems.size) console.error('DizeLint — correct these files, or add them to "ignore" in the settings. The check fails until then');

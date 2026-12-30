@@ -36,7 +36,10 @@ test('without arguments it finds the texts and explains what is broken', t => {
 test('other options work without a folder, but nothing is removed', t => {
   const p = project(t, app);
   assert.match(p.cli('--only', 'missing').stdout, /src\/l\/tr\.json:\d+ {2}error {2}missing \/open/);
-  assert.equal(p.cli('--fix').status, 1);
+  const fix = p.cli('--fix');
+  assert.equal(fix.status, 1);
+  assert.match(fix.stdout, /^Corrected 1 text\. Review[^\n]*\n\nDizeLint · 2 languages/);
+  assert.doesNotMatch(fix.stdout, /missing \/open/);
   assert.match(p.read('src/l/tr.json'), /Selam \{name\}/);
   assert.match(p.cli('--prune').stderr, /name the folder/);
   assert.match(p.cli('-v').stdout, /^\d+\.\d+\.\d+\n$/);
@@ -73,8 +76,12 @@ test('init sets up a check that only reports new problems', t => {
 test('init never overwrites, and knows other hosts and subfolders', t => {
   const mine = 'name: mine\n', p = project(t, { ...app, '.git/config': '', '.github/workflows/translations.yml': mine });
   assert.match(p.below('src', 'init').stderr, /main folder of the repository/);
-  assert.match(p.cli('init').stdout, /was there before and stays/);
+  assert.match(p.cli('init').stdout, /workflows\/dizelint\.yml +checks every pull request/);
   assert.equal(p.read('.github/workflows/translations.yml'), mine);
+  assert.match(p.read('.github/workflows/dizelint.yml'), /orxanmammadov\/dizelint@v0/);
+  const set = project(t, { ...app, '.git/config': '', '.github/workflows/translations.yml': 'uses: orxanmammadov/dizelint@v0\n' });
+  assert.match(set.cli('init').stdout, /was there before and stays/);
+  assert.equal(set.has('.github/workflows/dizelint.yml'), false);
   const other = project(t, { ...app, '.git/config': '\turl = https://bitbucket.org/a/b.git\n' });
   assert.match(other.cli('init').stdout, /not on GitHub/);
   assert.equal(other.has('.github'), false);
