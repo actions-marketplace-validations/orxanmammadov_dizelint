@@ -50,7 +50,10 @@ test('finds a translated link to another text', () => {
   const { issues: [issue] } = check('{"a":"@:general.off"}', '{"a":"@: செனரல்"}');
   assert.equal(issue.suggestion, '@:general.off');
   assert.deepEqual(codes({ a: '@:general.off' }, { a: 'Kapalı' }), []);
-  assert.deepEqual(codes({ a: '@:general.off' }, { a: '@:general.on' }), []);
+  const texts = { general: { off: 'Off', 'on(rich)': 'On' }, a: '@:general.off' }, link = a => codes(texts, { general: { off: 'Kapalı', 'on(rich)': 'Açık' }, a });
+  for (const text of ['@:general.on', '@:general.off.', '@:general.off / @:general.on', 'Kapalı']) assert.deepEqual(link(text), [], text);
+  for (const text of ['@: general.off', '@:general.of', '@:genel.kapalı', '@:general.off @:general.açık']) assert.deepEqual(link(text), ['placeholder'], text);
+  assert.deepEqual(codes({ a: '@:other.off' }, { a: '@:other.on' }), []);
 });
 test('conditions of Angular are no texts', () => {
   const page = '<p>@if (can({ id: row.id, name: row.name }) && open(x)) { <b>Delete this row</b> }</p>{{ x }}';
