@@ -4,6 +4,16 @@
 
 Run `npx dizelint init` once and commit the settings. Problems that you already have are then known, and only new ones fail the check.
 
+## Without settings
+
+This line in any CI fails only for problems that the pull request brings in. Nothing has to be committed for it, but the job needs the whole Git history.
+
+```sh
+npx --yes dizelint@0.44.0 --against origin/main
+```
+
+`--format github` prints annotations for GitHub, so it also fits into a script that runs your other linters. See [Only new problems](command-line.md#only-new-problems).
+
 ## GitLab
 
 `init` prints this job for a project on GitLab. Add it to `.gitlab-ci.yml`:
@@ -14,7 +24,7 @@ translations:
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   script:
-    - npx --yes dizelint@0.43.0 --format gitlab > gl-code-quality-report.json
+    - npx --yes dizelint@0.44.0 --format gitlab > gl-code-quality-report.json
   artifacts:
     when: always
     reports:
@@ -30,14 +40,14 @@ For the [pre-commit](https://pre-commit.com) framework, add this to `.pre-commit
 ```yaml
 repos:
   - repo: https://github.com/orxanmammadov/dizelint
-    rev: v0.43.0
+    rev: v0.44.0
     hooks:
       - id: dizelint
 ```
 
-It runs when a commit changes a file that can hold translations, and checks the folders from `dizelint.config.json`. Pass options with `args`, as in `args: [--strict]`.
+It runs when a commit changes a file that can hold translations, and checks the folders from `dizelint.config.json`. Pass options with `args`, as in `args: [--strict]`. With `args: [--against, HEAD]` it needs no settings and stops only commits that bring in a new problem.
 
-With [husky](https://typicode.github.io/husky/), put `npx dizelint` into `.husky/pre-commit`.
+With [husky](https://typicode.github.io/husky/), put `npx dizelint --against HEAD` into `.husky/pre-commit`.
 
 ## Other systems
 
