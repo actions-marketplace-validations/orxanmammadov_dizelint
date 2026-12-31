@@ -45,6 +45,8 @@ Existing files are never overwritten. `dizelint accept` writes the baseline agai
 - one folder per language, `en/common.json` and `tr/common.json`, at any depth
 - a language inside the file name, `en.common.json` or `messages.en.json`
 
+A file may name its language above the texts, as in `{ "tr": { … } }`. This name is no key.
+
 With one folder per language, a file that a language lacks entirely is reported as one `missing` finding. Use `--source-language de` when the reference is not English. Hidden folders, `node_modules` and symbolic links are skipped. Composer's `vendor` folder is skipped too, while Laravel's `lang/vendor` is checked. Files with an unknown language code and PHP or JavaScript files that hold no catalog are named on standard error. Only translations with findings are listed, followed by a total. A folder without any pair is an error, so a wrong path cannot pass unnoticed.
 
 | Rule | Checks |
