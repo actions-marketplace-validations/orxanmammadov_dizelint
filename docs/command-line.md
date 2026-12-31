@@ -18,10 +18,11 @@ dizelint export [LANGUAGE ...] [--outdated]
 dizelint import FILE.xlsx ...
 
 dizelint [--syntax auto|simple|icu|laravel] [--only RULES] [--strict] [--locale TAG]
-         [--format text|json|github|gitlab|table|markdown] [--fix] [--prune] [--code FOLDER|FILE] [--keep PATTERN] [--outdated] [--since BRANCH|COMMIT] [--judge COMMAND] [--baseline REPORT.json]
+         [--format text|json|github|gitlab|table|markdown] [--fix] [--prune] [--code FOLDER|FILE] [--keep PATTERN] [--outdated] [--since BRANCH|COMMIT] [--judge COMMAND] [--against BRANCH|COMMIT] [--baseline REPORT.json]
          [--config FILE] SOURCE TARGET [MORE ...]
 
 dizelint [options] [--source-language TAG] [--ignore PATTERN] FOLDER [MORE_FOLDERS ...]
+dizelint [options] FILE
 ```
 
 To work on a checkout of this repository, run `npm ci`, `npm test` and `node bin/dizelint.js examples`.
@@ -66,6 +67,22 @@ With one folder per language, a file that a language lacks entirely is reported 
 | `outdated` | Translations of a source text that changed later, reported as warnings. Only with `--outdated` |
 
 Use `--only placeholder,icu` for incomplete locales. An unreadable catalog does not stop the others from being checked, and the exit code is still 2. Exit codes are **0** for a pass, **1** for findings that fail the check and **2** for bad arguments, unreadable files or invalid input. Warnings fail only with `--strict`. GitHub annotations point at the target key or the nearest existing parent for a missing key. Source ICU errors point at the source.
+
+## Check one file
+
+`dizelint locales/tr.json` compares this language with the original beside it and leaves out all others. For the original itself, as in `dizelint locales/en.json`, it lists only problems of that file, such as a key written twice.
+
+## Only new problems
+
+```sh
+dizelint --against main
+```
+
+lists the problems that `main` does not have, so a project with many old ones can start without any settings. It reads the files as they were where your branch began and compares the findings, not the lines: a text that moved is not new, while a changed English text that breaks an old translation is. Files that Git does not know yet count too, and `--fix` corrects only what is new.
+
+Without `--only` or settings it looks for broken texts, as `init` does. New texts that still wait for their translation do not fail the check. Add `--only missing,placeholder` and so on for another choice. With `--code`, a finding in the code is new when its line or the text it asks for changed.
+
+`--against HEAD` lists what you have not committed yet. In CI the whole history has to be there, as with `fetch-depth: 0` in `actions/checkout`.
 
 ## Correct renamed variables
 

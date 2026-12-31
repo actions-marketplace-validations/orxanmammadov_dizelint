@@ -29,6 +29,12 @@ npx dizelint init
 
 This writes a GitHub workflow and notes the problems that you already have, so only new ones fail the check.
 
+To see only the problems that your own branch brings in, without any settings:
+
+```sh
+npx dizelint --against main
+```
+
 ## What it finds
 
 | | Original | Translation |

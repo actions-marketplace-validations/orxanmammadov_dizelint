@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, posix, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { check, CatalogError, countMessages, emptyCatalog, formatOf, localeOf, pointer, readPair, repeats, rules, syntaxes } from '../lib/check.js';
 import { absentFile, discover } from '../lib/discover.js';
@@ -9,6 +9,7 @@ import { ManualEdit, removeExtra } from '../lib/write.js';
 import { summarize, toMarkdown, toTable } from '../lib/summary.js';
 import { ignoring, parseConfig } from '../lib/config.js';
 import { baseline, identity } from '../lib/baseline.js';
+import { openPast } from '../lib/against.js';
 import { applyRows, fromSheet, labelOf, rowsFor, toSheet } from '../lib/exchange.js';
 import { reusable } from '../lib/reuse.js';
 import { hasOriginals } from '../lib/pairs.js';
@@ -42,12 +43,14 @@ const help = [
   'dizelint [options] SOURCE TARGET [TARGET2 ...]    JSON, ARB, JS, TS, PHP, .strings, .properties, .resx, XML or YAML files',
   'dizelint [options] FILE.po                       Files with their original texts: .po, .xliff, .xcstrings',
   'dizelint [options] FOLDER [FOLDER2 ...]',
+  'dizelint [options] FILE                          One of the files in such a folder, without the findings in the others',
   '  --source-language TAG        Language to compare with in folders (default en)',
   '  --ignore PATTERN             Skip paths in folders, repeatable (* and ** allowed)',
   '  --config FILE                Settings (default dizelint.config.json, if present)',
   '  --syntax auto|simple|icu|laravel  Select message syntax (default auto)',
   '  --locale TAG                 Target language for plural keys (default from file name)',
   '  --only RULE[,RULE...]        Filter by ' + rules.join(', '),
+  '  --against BRANCH|COMMIT      Only findings that this branch or commit does not have',
   '  --baseline REPORT.json       Ignore findings in a previous JSON report',
   '  --format text|json|github|gitlab|table|markdown  Findings, or a table of languages (default text)',
   '  --fix                        Correct renamed variables in translations',
@@ -73,6 +76,8 @@ function escapeData(value) {
 function escapeFile(value) {
   return escapeData(value).replaceAll(':', '%3A').replaceAll(',', '%2C');
 }
+// Rules for texts that are broken, not for work that is still to do.
+const broken = 'duplicate,type,placeholder,icu,tag,number,opposite,foreign,link';
 const version = () => JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
 function describe(issue) {
@@ -131,6 +136,21 @@ function findPairs(paths, values, read) {
   for (const { file, reason } of found.flatMap(f => f.skipped)) console.error('DizeLint — skipped ' + clean(file) + ', ' + reason);
   const pairs = found.flatMap(f => f.pairs);
   return [...new Map(pairs.map(pair => [[pair.source, pair.target, pair.source === pair.target && pair.locale].join('\0'), pair])).values()];
+}
+
+// The languages beside one file. Its folder is the closest one that holds them all.
+function findBeside(file, values) {
+  const path = (relative('.', resolve(file)) || file).split(sep).join('/');
+  let folder = posix.dirname(path);
+  for (let i = 0; i < 4; i++, folder = posix.dirname(folder)) {
+    let pairs = [];
+    try { ({ pairs } = discover(folder, values['source-language'], { ignored: ignoring(values.ignore) })); } catch { /* no translations here */ }
+    pairs = pairs.map(pair => ({ ...pair, source: posix.normalize(pair.source), target: posix.normalize(pair.target) }));
+    const own = pairs.filter(pair => pair.target === path && pair.source !== path), others = pairs.filter(pair => pair.source === path && !pair.absent);
+    if (own.length || others.length) return own.length ? { pairs: own } : { pairs: others, original: true };
+    if (folder === '.' || folder === '/' || folder.endsWith('..')) break;
+  }
+  throw new Error('No translations beside ' + file + '. Name the file to compare with too, as in "dizelint en.json tr.json"');
 }
 
 // Ask a program about the meaning of each change, once for all languages. Returns the changes that mean the same.
@@ -502,7 +522,7 @@ async function run() {
     allowPositionals: true,
     options: {
       syntax: { type: 'string' }, format: { type: 'string', default: 'text' },
-      strict: { type: 'boolean' }, only: { type: 'string' }, baseline: { type: 'string' }, locale: { type: 'string' },
+      strict: { type: 'boolean' }, only: { type: 'string' }, baseline: { type: 'string' }, against: { type: 'string' }, locale: { type: 'string' },
       'source-language': { type: 'string' }, ignore: { type: 'string', multiple: true }, config: { type: 'string' }, prune: { type: 'boolean' }, outdated: { type: 'boolean' }, since: { type: 'string' }, judge: { type: 'string' }, code: { type: 'string', multiple: true }, keep: { type: 'string', multiple: true }, fix: { type: 'boolean' }, remove: { type: 'boolean' }, sure: { type: 'boolean' }, version: { type: 'boolean', short: 'v' }, help: { type: 'boolean', short: 'h' }
     }
   });
@@ -532,9 +552,9 @@ async function run() {
   if (command === 'export' || command === 'fill') for (const name of positionals.splice(0)) (isFolder(name) && !localeOf(name) ? positionals : subjects).push(name);
   if (command === 'import') subjects.push(...positionals.splice(0));
   if (command === 'rename') subjects.push(...positionals.splice(0, 2));
+  if (values.against !== undefined && command) throw new Error('Use --against without "' + command + '"');
   const github = command === 'init' && usesGitHub();
   const choose = command === 'init' && values.only === undefined;
-  if (choose) values.only = 'duplicate,type,placeholder,icu,tag,number,opposite,foreign,link';
   let paths = (positionals.length ? positionals : config.folders ?? []).map(path => path.replace(/(?<=[^\\/])[\\/]+$/, '')), found;
   if (!paths.length) {
     if (values.prune) throw new Error('--prune removes texts, so name the folder of the translations');
@@ -546,6 +566,8 @@ async function run() {
   if (folders) values['source-language'] ??= config.sourceLanguage;
   values.ignore = [...(config.ignore ?? []), ...(values.ignore ?? [])];
   values.only ??= config.only?.join(',');
+  // A new text is not translated yet, so nobody could commit one if that counted.
+  if (choose || (values.against !== undefined && values.only === undefined)) values.only = broken + (choose ? '' : (values.code ?? config.code ? ',undefined,unfilled' : '') + (values.outdated ?? config.outdated ? ',outdated' : ''));
   values.syntax ??= config.syntax ?? 'auto';
   values.strict ??= config.strict;
   values.baseline ??= config.baseline;
@@ -557,7 +579,10 @@ async function run() {
   const history = values.outdated ?? config.outdated ?? (values.only !== undefined && selected.includes('outdated'));
   for (const name of ['since', 'judge']) if (values[name] !== undefined && !history) throw new Error('--' + name + ' needs --outdated');
   if (values.locale !== undefined && localeOf(values.locale) === undefined) throw new Error('Unknown locale ' + values.locale);
-  const pairs = found?.pairs ?? findPairs(paths, values, read);
+  if (values.against !== undefined && history) values.since ??= values.against;
+  const single = !found && !command && paths.length === 1 && isFile(paths[0]) && !hasOriginals(paths[0]) ? findBeside(paths[0], values) : undefined;
+  const pairs = found?.pairs ?? single?.pairs ?? findPairs(paths, values, read);
+  const before = values.against === undefined ? undefined : openPast(values.against, { read, decode });
   const previous = values.baseline === undefined || command ? new Set() : baseline(read(values.baseline));
   const isKnown = (...finding) => previous.size > 0 && previous.has(identity(...finding));
   const reports = [], entries = [], problems = new Set(), seen = new Set();
@@ -593,7 +618,8 @@ async function run() {
       if (loaded !== source) { base = read(source); loaded = source; }
       const options = { format: formatFor(source, target), syntax: values.syntax, sourceLocale: localeOf(sourceLocale ?? source),
         locale: localeOf(values.locale ?? locale ?? target) };
-      const wanted = found => found.filter(i => selected.includes(i.code) && !isKnown(source, target, i, locale));
+      const isOld = i => isKnown(source, target, i, locale) || !!before?.had({ source, target, locale }, i, options);
+      const wanted = found => found.filter(i => selected.includes(i.code) && !(single?.original && i.side !== 'source') && !isOld(i));
       const text = absent ? emptyCatalog[options.format] : read(target);
       // --fix may have changed another language of the same file.
       if (source === target) base = text;
@@ -620,7 +646,7 @@ async function run() {
         }
         if (count + left) console.error('DizeLint — removed ' + count + ' unknown keys from ' + clean(target) + (left ? ', ' + left + ' need a change by hand' : ''));
       }
-      known += result.issues.filter(i => selected.includes(i.code) && isKnown(source, target, i, locale)).length;
+      known += result.issues.filter(i => selected.includes(i.code) && !(single?.original && i.side !== 'source') && isOld(i)).length;
       entries.push({ label: locale ?? localeOf(target) ?? target, result });
       // A key repeated in the source is one finding, not one per language.
       const issues = wanted(absent ? [absentFile] : result.issues).filter(i => !repeats(seen, source, i));
@@ -649,7 +675,7 @@ async function run() {
   if (old.length && values.strict) failed = true;
   const origin = folder && uses ? readSources(sources, read) : [], ignored = ignoring(values.ignore);
   if (folder && uses) for (const { source, file, issues } of [...uses.codeIssues(origin, ignored), ...inCode ? hardcodedIssues(folder, origin, { skip: [...catalogs, values.baseline, configFile].filter(Boolean), ignored }) : []]) {
-    const found = issues.filter(i => selected.includes(i.code) && !isKnown(source, file, i));
+    const found = issues.filter(i => selected.includes(i.code) && !isKnown(source, file, i) && !before?.hadInCode(source, file, i));
     if (!found.length) continue;
     if (found.some(i => values.strict || i.severity === 'error')) failed = true;
     reports.push({ source, target: file, checked: 0, issues: found });
@@ -677,8 +703,8 @@ async function run() {
   else for (const report of reports) {
     // One changed source text is one entry below, not one per language.
     const { source } = report, issues = report.issues.filter(i => i.code !== 'outdated');
-    if (folders && !issues.length) continue;
-    console.log('DizeLint · ' + clean(report.target) + (report.locale ? ' (' + clean(report.locale) + ')' : '') + ' · ' + report.checked + ' checked · ' + issues.length + (issues.length === 1 ? ' finding' : ' findings'));
+    if ((folders || single?.original) && !issues.length) continue;
+    console.log('DizeLint · ' + clean(issues.length && issues.every(i => i.side === 'source') ? source : report.target) + (report.locale ? ' (' + clean(report.locale) + ')' : '') + ' · ' + report.checked + ' checked · ' + issues.length + (issues.length === 1 ? ' finding' : ' findings'));
     for (const issue of issues) {
       // GitHub cannot annotate a file that does not exist.
       const file = issue.side === 'source' || (issue.absent && values.format === 'github') ? source : report.target;
@@ -701,7 +727,7 @@ async function run() {
       else console.log('  ' + clean(source) + ':' + sourceLine + '  ' + clean(pointer) + '  ' + (since ?? 'not committed') + '\n    was  ' + clean(was) + '\n    now  ' + clean(now) + '\n    ' + clean(list));
     }
   }
-  if (folders && ['text', 'github'].includes(values.format)) {
+  if ((folders || single?.original) && ['text', 'github'].includes(values.format)) {
     const all = reports.flatMap(r => r.issues);
     const errors = all.filter(i => i.severity === 'error').length;
     const total = reports.reduce((sum, r) => sum + r.checked, 0);
