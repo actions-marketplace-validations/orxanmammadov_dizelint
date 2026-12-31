@@ -9,7 +9,7 @@ Run `npx dizelint init` once and commit the settings. Problems that you already 
 This line in any CI fails only for problems that the pull request brings in. Nothing has to be committed for it, but the job needs the whole Git history.
 
 ```sh
-npx --yes dizelint@0.44.0 --against origin/main
+npx --yes dizelint@0.44.1 --against origin/main
 ```
 
 `--format github` prints annotations for GitHub, so it also fits into a script that runs your other linters. See [Only new problems](command-line.md#only-new-problems).
@@ -24,7 +24,7 @@ translations:
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   script:
-    - npx --yes dizelint@0.44.0 --format gitlab > gl-code-quality-report.json
+    - npx --yes dizelint@0.44.1 --format gitlab > gl-code-quality-report.json
   artifacts:
     when: always
     reports:
@@ -40,7 +40,7 @@ For the [pre-commit](https://pre-commit.com) framework, add this to `.pre-commit
 ```yaml
 repos:
   - repo: https://github.com/orxanmammadov/dizelint
-    rev: v0.44.0
+    rev: v0.44.1
     hooks:
       - id: dizelint
 ```

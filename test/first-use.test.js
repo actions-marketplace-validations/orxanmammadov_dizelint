@@ -1,5 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { check, localeOf } from '../lib/check.js';
 import { isCatalogPath } from '../lib/pairs.js';
 import { findUses, isTest } from '../lib/usage.js';
@@ -89,4 +94,26 @@ test('JavaFX, stories, other languages and bundles', () => {
 test('conditions of Angular are no texts', () => {
   const page = '<p>@if (can({ id: row.id, name: row.name }) && open(x)) { <b>Delete this row</b> }</p>{{ x }}';
   assert.deepEqual(readTexts('a.component.html', page).map(text => text.text ?? text.value), ['Delete this row']);
+});
+test('a missing number or switch does not stop the first look', t => {
+  const root = mkdtempSync(join(tmpdir(), 'dizelint-number-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, 'l'));
+  writeFileSync(join(root, 'l/en.json'), JSON.stringify({ day: 0, after: false, none: null, list: ['a'], a: 'Yes', b: 'Yes' }));
+  writeFileSync(join(root, 'l/tr.json'), JSON.stringify({ a: 'Evet' }));
+  const run = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL('../bin/dizelint.js', import.meta.url)), ...args], { cwd: root, encoding: 'utf8' });
+  const first = run();
+  assert.equal(first.status, 0, first.stderr);
+  assert.match(first.stdout, /a translation for 1 of them/);
+  assert.equal(run('fill').status, 0);
+  assert.equal(JSON.parse(readFileSync(join(root, 'l/tr.json'), 'utf8')).b, 'Evet');
+  const sheet = run('export', 'tr');
+  assert.equal(sheet.status, 0, sheet.stderr);
+});
+test('one game needs no number, whatever its variable is called', () => {
+  const source = { a_one: '{{formattedCount}} game', a_other: '{{formattedCount}} games', b_one: '{{number}} new', b_other: '{{number}} new' };
+  const arabic = { a_zero: 'لا مباريات', a_one: 'مباراة واحدة', a_two: 'مباراتان', a_few: '{{formattedCount}} مباريات', a_many: '{{formattedCount}} مباراة', a_other: '{{formattedCount}} مباراة', b_zero: 'لا', b_one: 'واحدة', b_two: 'اثنتان', b_few: '{{number}} جديدة', b_many: '{{number}} جديدة', b_other: 'جديدة' };
+  assert.deepEqual(check(JSON.stringify(source), JSON.stringify(arabic), { sourceLocale: 'en', locale: 'ar' }).issues.map(i => i.code + i.pointer), ['placeholder/b_other']);
+  const named = { a_one: '{{name}} has a game', a_other: '{{name}} has games' };
+  assert.deepEqual(codes(named, { a_one: 'x', a_other: '{{name}} y' }), ['placeholder']);
 });
